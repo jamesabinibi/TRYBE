@@ -126,8 +126,16 @@ export default function Sales() {
     enabled: !!user
   });
 
-  const products = salesData?.products || [];
-  const services = salesData?.services || [];
+  const isRestricted = (user?.role === 'staff' || user?.role === 'manager') && user?.permissions?.product_access_type === 'specific';
+  const assignedProductIds: number[] = isRestricted && Array.isArray(user?.permissions?.assigned_product_ids)
+    ? user.permissions.assigned_product_ids.map(Number)
+    : [];
+
+  const rawProducts = salesData?.products || [];
+  const products = isRestricted
+    ? rawProducts.filter((p: any) => assignedProductIds.includes(Number(p.id)))
+    : rawProducts;
+  const services = isRestricted ? [] : (salesData?.services || []);
   const customers = salesData?.customers || [];
 
   const [sales, setSales] = useState<any[]>([]);

@@ -55,6 +55,15 @@ const Invoices: React.FC = () => {
   const { settings, businessLogo, businessName } = useSettings();
 
   const canManageInvoices = user?.role !== 'staff' || (user?.role === 'staff' && user?.permissions?.can_manage_sales);
+  const isRestricted = (user?.role === 'staff' || user?.role === 'manager') && user?.permissions?.product_access_type === 'specific';
+  const assignedProductIds: number[] = isRestricted && Array.isArray(user?.permissions?.assigned_product_ids)
+    ? user.permissions.assigned_product_ids.map(Number)
+    : [];
+
+  const applyProductRestriction = (prods: any[]) => {
+    if (!isRestricted) return prods;
+    return prods.filter((p: any) => assignedProductIds.includes(Number(p.id)));
+  };
 
   const [products, setProducts] = useState<any[]>([]);
   const [services, setServices] = useState<any[]>([]);
@@ -140,8 +149,8 @@ const Invoices: React.FC = () => {
         }
 
         const [productsData, servicesData] = await batchRes.json();
-        setProducts(Array.isArray(productsData) ? productsData : []);
-        setServices(Array.isArray(servicesData) ? servicesData : []);
+        setProducts(Array.isArray(productsData) ? applyProductRestriction(productsData) : []);
+        setServices(isRestricted ? [] : (Array.isArray(servicesData) ? servicesData : []));
       } catch (err) {
         console.error('Failed to fetch initial data:', err);
       }
@@ -424,8 +433,8 @@ const Invoices: React.FC = () => {
       }
 
       const [productsData, servicesData] = await batchRes.json();
-      setProducts(Array.isArray(productsData) ? productsData : []);
-      setServices(Array.isArray(servicesData) ? servicesData : []);
+      setProducts(Array.isArray(productsData) ? applyProductRestriction(productsData) : []);
+      setServices(isRestricted ? [] : (Array.isArray(servicesData) ? servicesData : []));
     } catch (error) {
       console.error('Error fetching inventory:', error);
       toast.error('Failed to load inventory items');

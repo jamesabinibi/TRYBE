@@ -2550,12 +2550,64 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     });
   });
 
+  // --- PERMISSION & PRODUCT ACCESS SCOPE HELPERS ---
+  const hasPermission = (userInfo: any, permission: string) => {
+    if (!userInfo) return false;
+    if (userInfo.role === 'admin' || userInfo.role === 'super_admin' || userInfo.role === 'owner' || userInfo.role === 'manager') return true;
+    if (!userInfo.permissions) return false;
+    const perms = typeof userInfo.permissions === 'string'
+      ? (() => { try { return JSON.parse(userInfo.permissions); } catch { return {}; } })()
+      : (userInfo.permissions || {});
+    return !!perms[permission];
+  };
+
+  const isProductRestrictedUser = (userInfo: any): boolean => {
+    if (!userInfo) return false;
+    if (userInfo.role === 'super_admin' || userInfo.role === 'owner') return false;
+    const perms = typeof userInfo.permissions === 'string'
+      ? (() => { try { return JSON.parse(userInfo.permissions); } catch { return {}; } })()
+      : (userInfo.permissions || {});
+    return perms?.product_access_type === 'specific';
+  };
+
+  const getAssignedProductIds = (userInfo: any): number[] => {
+    if (!userInfo) return [];
+    const perms = typeof userInfo.permissions === 'string'
+      ? (() => { try { return JSON.parse(userInfo.permissions); } catch { return {}; } })()
+      : (userInfo.permissions || {});
+    if (perms?.product_access_type === 'specific') {
+      return Array.isArray(perms.assigned_product_ids)
+        ? perms.assigned_product_ids.map((id: any) => Number(id)).filter((n: number) => !isNaN(n))
+        : [];
+    }
+    return [];
+  };
+
+  const checkProductAccess = (userInfo: any, productId: number | string) => {
+    if (!userInfo) return false;
+    if (userInfo.role === 'super_admin' || userInfo.role === 'owner') return true;
+    const perms = typeof userInfo.permissions === 'string'
+      ? (() => { try { return JSON.parse(userInfo.permissions); } catch { return {}; } })()
+      : (userInfo.permissions || {});
+    if (perms?.product_access_type === 'specific') {
+      const assigned = Array.isArray(perms?.assigned_product_ids)
+        ? perms.assigned_product_ids.map((id: any) => Number(id)).filter((n: number) => !isNaN(n))
+        : [];
+      return assigned.includes(Number(productId));
+    }
+    return true;
+  };
+
   // --- NEW FEATURES: EXPENSES, CUSTOMERS, SERVICES, AI (MOVED TO TOP OF API) ---
 
   app.get("/api/services", async (req, res) => {
     try {
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.json([]);
+
+      if (isProductRestrictedUser(userInfo)) {
+        return res.json([]);
+      }
 
       const { rows } = await pool.query('SELECT * FROM services WHERE account_id = $1 ORDER BY name ASC', [userInfo.account_id]);
       return res.json(rows || []);
@@ -2567,7 +2619,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
   app.post("/api/services", async (req, res) => {
     try {
       const userInfo = await getAccountId(req);
-      if (!userInfo || userInfo.role === 'staff') return res.status(403).json({ error: "Forbidden" });
+      if (!userInfo || userInfo.role === 'staff' || isProductRestrictedUser(userInfo)) return res.status(403).json({ error: "Forbidden" });
 
       const { name, description, price, duration_minutes, category, image_url } = req.body;
       let finalImageUrl = image_url;
@@ -2591,7 +2643,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     const { name, description, price, duration_minutes, category, image_url } = req.body;
     try {
       const userInfo = await getAccountId(req);
-      if (!userInfo || userInfo.role === 'staff') return res.status(403).json({ error: "Forbidden" });
+      if (!userInfo || userInfo.role === 'staff' || isProductRestrictedUser(userInfo)) return res.status(403).json({ error: "Forbidden" });
 
       let finalImageUrl = image_url;
       if (image_url && image_url.startsWith('data:image')) {
@@ -2612,7 +2664,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     const { id } = req.params;
     try {
       const userInfo = await getAccountId(req);
-      if (!userInfo || userInfo.role === 'staff') return res.status(403).json({ error: "Forbidden" });
+      if (!userInfo || userInfo.role === 'staff' || isProductRestrictedUser(userInfo)) return res.status(403).json({ error: "Forbidden" });
 
       await pool.query('DELETE FROM services WHERE id = $1 AND account_id = $2', [id, userInfo.account_id]);
       return res.json({ success: true });
@@ -2626,6 +2678,10 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     try {
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
+
+      if (isProductRestrictedUser(userInfo)) {
+        return res.json({ total: 0 });
+      }
 
       const search = (req.query.search as string || '').toLowerCase();
 
@@ -2665,6 +2721,10 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.json([]);
       
+      if (isProductRestrictedUser(userInfo)) {
+        return res.json([]);
+      }
+
       if (!hasPermission(userInfo, 'can_view_expenses')) return res.status(403).json({ error: "Forbidden" });
 
       const limit = parseInt(req.query.limit as string) || 1000;
@@ -2835,8 +2895,29 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.json([]);
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json([]);
+      }
+
       const limit = parseInt(req.query.limit as string) || 1000;
       const offset = parseInt(req.query.offset as string) || 0;
+
+      if (isRestricted) {
+        const { rows } = await pool.query(
+          `SELECT DISTINCT c.* 
+           FROM customers c
+           JOIN sales s ON s.customer_id = c.id
+           JOIN sale_items si ON si.sale_id = s.id
+           LEFT JOIN product_variants pv ON si.variant_id = pv.id
+           WHERE c.account_id = $1 AND COALESCE(si.product_id, pv.product_id) = ANY($2)
+           ORDER BY c.name ASC 
+           LIMIT $3 OFFSET $4`,
+          [userInfo.account_id, assignedIds, limit, offset]
+        );
+        return res.json(rows || []);
+      }
 
       const { rows } = await pool.query(
         'SELECT * FROM customers WHERE account_id = $1 ORDER BY name ASC LIMIT $2 OFFSET $3', 
@@ -2937,16 +3018,32 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json([]);
+      }
+
       if (process.env.AWS_DB_PASSWORD) {
-        const { rows: sales } = await pool.query(
-          'SELECT * FROM sales WHERE customer_id = $1 AND account_id = $2 ORDER BY created_at DESC',
-          [req.params.id, userInfo.account_id]
-        );
+        let salesQuery = 'SELECT * FROM sales WHERE customer_id = $1 AND account_id = $2';
+        const params: any[] = [req.params.id, userInfo.account_id];
+
+        if (isRestricted) {
+          salesQuery += ` AND EXISTS (
+            SELECT 1 FROM sale_items si
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE si.sale_id = sales.id AND COALESCE(si.product_id, pv.product_id) = ANY($3)
+          )`;
+          params.push(assignedIds);
+        }
+
+        salesQuery += ' ORDER BY created_at DESC';
+        const { rows: sales } = await pool.query(salesQuery, params);
 
         if (sales.length > 0) {
           const saleIds = sales.map(s => s.id);
           const { rows: saleItems } = await pool.query(
-            `SELECT si.*, pv.size as variant_size, pv.color as variant_color, p.name as product_name 
+            `SELECT si.*, pv.size as variant_size, pv.color as variant_color, pv.product_id as pv_product_id, p.name as product_name 
              FROM sale_items si 
              LEFT JOIN product_variants pv ON si.variant_id = pv.id 
              LEFT JOIN products p ON pv.product_id = p.id 
@@ -2955,16 +3052,23 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
           );
 
           for (const sale of sales) {
-            sale.sale_items = saleItems
-              .filter(si => si.sale_id === sale.id)
-              .map(si => ({
-                ...si,
-                product_variants: {
-                  size: si.variant_size,
-                  color: si.variant_color,
-                  products: { name: si.product_name }
-                }
-              }));
+            let filteredItems = saleItems.filter(si => si.sale_id === sale.id);
+            if (isRestricted) {
+              filteredItems = filteredItems.filter(si => assignedIds.includes(Number(si.product_id || si.pv_product_id)));
+            }
+            sale.sale_items = filteredItems.map(si => ({
+              ...si,
+              product_variants: {
+                size: si.variant_size,
+                color: si.variant_color,
+                products: { name: si.product_name }
+              }
+            }));
+            if (isRestricted) {
+              sale.total_amount = sale.sale_items.reduce((acc: number, it: any) => acc + (parseFloat(it.total_price) || 0), 0);
+              sale.total_profit = sale.sale_items.reduce((acc: number, it: any) => acc + (parseFloat(it.profit) || 0), 0);
+              sale.cost_price_total = sale.sale_items.reduce((acc: number, it: any) => acc + ((parseFloat(it.cost_price) || 0) * (it.quantity || 1)), 0);
+            }
           }
         }
         return res.json(sales);
@@ -3462,6 +3566,19 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     try {
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
+
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted) {
+        if (assignedIds.length === 0) return res.json([]);
+        const { rows } = await pool.query(`
+          SELECT DISTINCT c.* FROM categories c
+          JOIN products p ON p.category_id = c.id
+          WHERE c.account_id = $1 AND p.id = ANY($2)
+          ORDER BY c.name
+        `, [userInfo.account_id, assignedIds]);
+        return res.json(rows || []);
+      }
       
       const { rows } = await pool.query('SELECT * FROM categories WHERE account_id = $1 ORDER BY name', [userInfo.account_id]);
       res.json(rows || []);
@@ -4652,41 +4769,13 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
   });
 
   // Products
-  const hasPermission = (userInfo: any, permission: string) => {
-    if (userInfo.role === 'admin' || userInfo.role === 'super_admin' || userInfo.role === 'owner' || userInfo.role === 'manager') return true;
-    if (!userInfo.permissions) return false;
-    const perms = typeof userInfo.permissions === 'string' ? JSON.parse(userInfo.permissions) : userInfo.permissions;
-    return !!perms[permission];
-  };
-
-  const checkProductAccess = (userInfo: any, productId: number | string) => {
-    if (userInfo.role === 'admin' || userInfo.role === 'super_admin' || userInfo.role === 'owner') return true;
-    const perms = typeof userInfo.permissions === 'string'
-      ? (() => { try { return JSON.parse(userInfo.permissions); } catch { return {}; } })()
-      : (userInfo.permissions || {});
-    if (perms?.product_access_type === 'specific') {
-      const assigned = Array.isArray(perms?.assigned_product_ids)
-        ? perms.assigned_product_ids.map((id: any) => Number(id)).filter((n: number) => !isNaN(n))
-        : [];
-      return assigned.includes(Number(productId));
-    }
-    return true;
-  };
-
   app.get("/api/products", async (req, res) => {
     try {
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.json([]);
 
-      const userPerms = userInfo.permissions && typeof userInfo.permissions === 'string'
-        ? (() => { try { return JSON.parse(userInfo.permissions); } catch { return {}; } })()
-        : (userInfo.permissions || {});
-
-      const isStaffOrManager = userInfo.role === 'staff' || userInfo.role === 'manager';
-      const isProductRestricted = isStaffOrManager && userPerms.product_access_type === 'specific';
-      const assignedProductIds: number[] = Array.isArray(userPerms.assigned_product_ids)
-        ? userPerms.assigned_product_ids.map((id: any) => Number(id)).filter((id: number) => !isNaN(id))
-        : [];
+      const isProductRestricted = isProductRestrictedUser(userInfo);
+      const assignedProductIds: number[] = getAssignedProductIds(userInfo);
 
       if (isProductRestricted && assignedProductIds.length === 0) {
         return res.json([]);
@@ -4847,15 +4936,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
 
-      const userPerms = userInfo.permissions && typeof userInfo.permissions === 'string'
-        ? (() => { try { return JSON.parse(userInfo.permissions); } catch (e) { return {}; } })()
-        : (userInfo.permissions || {});
-
-      const isStaffOrManager = userInfo.role === 'staff' || userInfo.role === 'manager';
-      const isProductRestricted = isStaffOrManager && userPerms.product_access_type === 'specific';
-      const assignedProductIds: number[] = Array.isArray(userPerms.assigned_product_ids)
-        ? userPerms.assigned_product_ids.map((id: any) => Number(id)).filter((id: number) => !isNaN(id))
-        : [];
+      const isProductRestricted = isProductRestrictedUser(userInfo);
+      const assignedProductIds: number[] = getAssignedProductIds(userInfo);
 
       if (isProductRestricted && assignedProductIds.length === 0) {
         return res.json({ total_stock: 0, total_cost_value: 0, total_selling_value: 0 });
@@ -5570,19 +5652,67 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const now = new Date();
       const startDate = period === 'year' ? `${now.getFullYear()}-01-01` : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json({
+          period,
+          totalTurnover: 0,
+          totalVatCollected: 0,
+          totalCostOfSales: 0,
+          totalExpenses: 0,
+          totalInflows: 0,
+          grossProfit: 0,
+          netProfit: 0,
+          citRate: 0,
+          eduTaxRate: 0,
+          taxCategory: 'Personal Income Tax (PIT)',
+          taxAuthority: 'State Internal Revenue Service (SIRS)',
+          estimatedTaxLiability: 0,
+          taxBreakdown: 'Product Scope: No assigned products',
+          deductionsAmount: 0
+        });
+      }
+
       let sales: any[] = [];
       let expenses: any[] = [];
       let bookkeeping: any[] = [];
       let accountInfo: any = null;
+      let restrictedTurnover = 0;
+      let restrictedCostOfSales = 0;
 
       if (process.env.AWS_DB_PASSWORD) {
-        const { rows: rdsSales } = await pool.query('SELECT * FROM sales WHERE account_id = $1 AND created_at >= $2', [userInfo.account_id, startDate]);
+        let salesSql = 'SELECT * FROM sales WHERE account_id = $1 AND created_at >= $2';
+        const salesParams: any[] = [userInfo.account_id, startDate];
+        if (isRestricted) {
+          salesSql += ` AND EXISTS (
+            SELECT 1 FROM sale_items si
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE si.sale_id = sales.id AND COALESCE(si.product_id, pv.product_id) = ANY($3)
+          )`;
+          salesParams.push(assignedIds);
+
+          const { rows: itemTotals } = await pool.query(`
+            SELECT 
+              COALESCE(SUM(si.total_price), 0) as turnover,
+              COALESCE(SUM(si.cost_price * si.quantity), 0) as cost_of_sales
+            FROM sale_items si
+            JOIN sales s ON si.sale_id = s.id
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE s.account_id = $1 AND s.created_at >= $2 AND COALESCE(si.product_id, pv.product_id) = ANY($3)
+          `, [userInfo.account_id, startDate, assignedIds]);
+          restrictedTurnover = parseFloat(itemTotals[0]?.turnover) || 0;
+          restrictedCostOfSales = parseFloat(itemTotals[0]?.cost_of_sales) || 0;
+        }
+
+        const { rows: rdsSales } = await pool.query(salesSql, salesParams);
         const { rows: rdsExpenses } = await pool.query('SELECT * FROM expenses WHERE account_id = $1 AND date >= $2', [userInfo.account_id, startDate]);
         const { rows: rdsBookkeeping } = await pool.query('SELECT * FROM bookkeeping WHERE account_id = $1 AND date >= $2', [userInfo.account_id, startDate]);
         const { rows: rdsAccount } = await pool.query('SELECT * FROM accounts WHERE id = $1', [userInfo.account_id]);
         sales = rdsSales || [];
-        expenses = rdsExpenses || [];
-        bookkeeping = rdsBookkeeping || [];
+        expenses = isRestricted ? [] : (rdsExpenses || []);
+        bookkeeping = isRestricted ? [] : (rdsBookkeeping || []);
         accountInfo = rdsAccount[0];
       } else if (supabase) {
         const { data: sSales } = await supabase.from('sales').select('*').eq('account_id', userInfo.account_id).gte('created_at', startDate);
@@ -5590,18 +5720,18 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         const { data: sBookkeeping } = await supabase.from('bookkeeping').select('*').eq('account_id', userInfo.account_id).gte('date', startDate);
         const { data: sAccount } = await supabase.from('accounts').select('*').eq('id', userInfo.account_id).single();
         sales = sSales || [];
-        expenses = sExpenses || [];
-        bookkeeping = sBookkeeping || [];
+        expenses = isRestricted ? [] : (sExpenses || []);
+        bookkeeping = isRestricted ? [] : (sBookkeeping || []);
         accountInfo = sAccount;
       } else {
         return res.status(503).json({ error: "Database not available" });
       }
 
-      const totalTurnover = sales.reduce((acc: number, s: any) => acc + (parseFloat(s.total_amount) || 0), 0);
+      const totalTurnover = isRestricted ? restrictedTurnover : sales.reduce((acc: number, s: any) => acc + (parseFloat(s.total_amount) || 0), 0);
       const totalVatCollected = sales.reduce((acc: number, s: any) => acc + (parseFloat(s.vat_amount || 0) || 0), 0);
-      const totalCostOfSales = sales.reduce((acc: number, s: any) => acc + (parseFloat(s.cost_price_total || 0) || 0), 0);
+      const totalCostOfSales = isRestricted ? restrictedCostOfSales : sales.reduce((acc: number, s: any) => acc + (parseFloat(s.cost_price_total || 0) || 0), 0);
       const totalExpenses = expenses.reduce((acc: number, e: any) => acc + (parseFloat(e.amount) || 0), 0);
-      const totalInflows = bookkeeping.reduce((acc: number, b: any) => acc + (parseFloat(b.amount) || 0), 0);
+      const totalInflows = isRestricted ? restrictedTurnover : bookkeeping.reduce((acc: number, b: any) => acc + (parseFloat(b.amount) || 0), 0);
 
       const grossProfit = totalTurnover - totalCostOfSales;
       const netProfit = grossProfit - totalExpenses;
@@ -5725,6 +5855,12 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json({ totalInflows: 0, totalOutflows: 0, netBalance: 0 });
+      }
+
       const timeline = (req.query.timeline as string) || 'monthly';
       let startDate = new Date();
       const now = new Date();
@@ -5736,7 +5872,6 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       } else if (timeline === 'yearly') {
         startDate = new Date(now.getFullYear(), 0, 1);
       } else {
-        // Default to monthly if invalid
         startDate = new Date(now.getFullYear(), now.getMonth(), 1);
       }
 
@@ -5744,40 +5879,55 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       let totalOutflows = 0;
 
       if (process.env.AWS_DB_PASSWORD) {
-        // Bookkeeping records
-        const { rows: bookkeeping } = await pool.query(
-          'SELECT nature, amount FROM bookkeeping WHERE account_id = $1 AND date >= $2',
-          [userInfo.account_id, startDate.toISOString().split('T')[0]]
-        );
-        
-        // Sales (Inflows)
-        const { rows: sales } = await pool.query(
-          'SELECT total_amount, total_profit FROM sales WHERE account_id = $1 AND created_at >= $2',
-          [userInfo.account_id, startDate.toISOString()]
-        );
+        if (isRestricted) {
+          const { rows: itemTotals } = await pool.query(`
+            SELECT 
+              COALESCE(SUM(si.total_price), 0) as sale_inflows,
+              COALESCE(SUM(si.cost_price * si.quantity), 0) as cogs_outflows
+            FROM sale_items si
+            JOIN sales s ON si.sale_id = s.id
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE s.account_id = $1 AND s.created_at >= $2 AND COALESCE(si.product_id, pv.product_id) = ANY($3)
+          `, [userInfo.account_id, startDate.toISOString(), assignedIds]);
 
-        // Expenses (Outflows)
-        const { rows: expenses } = await pool.query(
-          'SELECT amount FROM expenses WHERE account_id = $1 AND date >= $2',
-          [userInfo.account_id, startDate.toISOString().split('T')[0]]
-        );
+          totalInflows += parseFloat(itemTotals[0]?.sale_inflows) || 0;
+          totalOutflows += parseFloat(itemTotals[0]?.cogs_outflows) || 0;
+        } else {
+          // Bookkeeping records
+          const { rows: bookkeeping } = await pool.query(
+            'SELECT nature, amount FROM bookkeeping WHERE account_id = $1 AND date >= $2',
+            [userInfo.account_id, startDate.toISOString().split('T')[0]]
+          );
+          
+          // Sales (Inflows)
+          const { rows: sales } = await pool.query(
+            'SELECT total_amount, total_profit FROM sales WHERE account_id = $1 AND created_at >= $2',
+            [userInfo.account_id, startDate.toISOString()]
+          );
 
-        bookkeeping.forEach(b => {
-          if (b.nature === 'income') totalInflows += parseFloat(b.amount) || 0;
-          else if (b.nature === 'expense') totalOutflows += parseFloat(b.amount) || 0;
-        });
+          // Expenses (Outflows)
+          const { rows: expenses } = await pool.query(
+            'SELECT amount FROM expenses WHERE account_id = $1 AND date >= $2',
+            [userInfo.account_id, startDate.toISOString().split('T')[0]]
+          );
 
-        sales.forEach(s => {
-          const amount = parseFloat(s.total_amount) || 0;
-          const profit = parseFloat(s.total_profit) || 0;
-          const cogs = amount - profit;
-          totalInflows += amount;
-          if (cogs > 0) totalOutflows += cogs;
-        });
+          bookkeeping.forEach(b => {
+            if (b.nature === 'income') totalInflows += parseFloat(b.amount) || 0;
+            else if (b.nature === 'expense') totalOutflows += parseFloat(b.amount) || 0;
+          });
 
-        expenses.forEach(e => {
-          totalOutflows += parseFloat(e.amount) || 0;
-        });
+          sales.forEach(s => {
+            const amount = parseFloat(s.total_amount) || 0;
+            const profit = parseFloat(s.total_profit) || 0;
+            const cogs = amount - profit;
+            totalInflows += amount;
+            if (cogs > 0) totalOutflows += cogs;
+          });
+
+          expenses.forEach(e => {
+            totalOutflows += parseFloat(e.amount) || 0;
+          });
+        }
       } else if (supabase) {
         const [bookRes, salesRes, expRes] = await Promise.all([
           supabase.from('bookkeeping').select('nature, amount').eq('account_id', userInfo.account_id).gte('date', startDate.toISOString().split('T')[0]),
@@ -5820,16 +5970,27 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json([]);
+      }
+
       let allRecords: any[] = [];
 
       if (process.env.AWS_DB_PASSWORD) {
-        const { rows: bookkeeping } = await pool.query('SELECT * FROM bookkeeping WHERE account_id = $1', [userInfo.account_id]);
-        const { rows: sales } = await pool.query('SELECT id, total_amount, total_profit, created_at FROM sales WHERE account_id = $1', [userInfo.account_id]);
-        const { rows: expenses } = await pool.query('SELECT id, category, amount, description, date, created_at FROM expenses WHERE account_id = $1', [userInfo.account_id]);
+        if (isRestricted) {
+          const { rows: sales } = await pool.query(`
+            SELECT s.id, s.created_at, SUM(si.total_price) as total_amount, SUM(si.profit) as total_profit
+            FROM sales s
+            JOIN sale_items si ON si.sale_id = s.id
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE s.account_id = $1 AND COALESCE(si.product_id, pv.product_id) = ANY($2)
+            GROUP BY s.id, s.created_at
+            ORDER BY s.created_at DESC
+          `, [userInfo.account_id, assignedIds]);
 
-        allRecords = [
-          ...bookkeeping.map(b => ({ ...b, source: 'bookkeeping' })),
-          ...sales.flatMap(s => {
+          allRecords = sales.flatMap(s => {
             const amount = parseFloat(s.total_amount) || 0;
             const profit = parseFloat(s.total_profit) || 0;
             const cogs = amount - profit;
@@ -5858,18 +6019,56 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
               });
             }
             return records;
-          }),
-          ...expenses.map(e => ({
-            id: `exp_${e.id}`,
-            type: e.category,
-            nature: 'expense',
-            amount: e.amount,
-            description: e.description,
-            date: e.date,
-            created_at: e.created_at,
-            source: 'expense'
-          }))
-        ];
+          });
+        } else {
+          const { rows: bookkeeping } = await pool.query('SELECT * FROM bookkeeping WHERE account_id = $1', [userInfo.account_id]);
+          const { rows: sales } = await pool.query('SELECT id, total_amount, total_profit, created_at FROM sales WHERE account_id = $1', [userInfo.account_id]);
+          const { rows: expenses } = await pool.query('SELECT id, category, amount, description, date, created_at FROM expenses WHERE account_id = $1', [userInfo.account_id]);
+
+          allRecords = [
+            ...bookkeeping.map(b => ({ ...b, source: 'bookkeeping' })),
+            ...sales.flatMap(s => {
+              const amount = parseFloat(s.total_amount) || 0;
+              const profit = parseFloat(s.total_profit) || 0;
+              const cogs = amount - profit;
+              
+              const records = [{
+                id: `sale_${s.id}`,
+                type: 'sale',
+                nature: 'income',
+                amount: amount,
+                description: `Sale #${s.id}`,
+                date: s.created_at,
+                created_at: s.created_at,
+                source: 'sale'
+              }];
+
+              if (cogs > 0) {
+                records.push({
+                  id: `cogs_${s.id}`,
+                  type: 'cogs',
+                  nature: 'expense',
+                  amount: cogs,
+                  description: `Cost of Goods - Sale #${s.id}`,
+                  date: s.created_at,
+                  created_at: s.created_at,
+                  source: 'cogs'
+                });
+              }
+              return records;
+            }),
+            ...expenses.map(e => ({
+              id: `exp_${e.id}`,
+              type: e.category,
+              nature: 'expense',
+              amount: e.amount,
+              description: e.description,
+              date: e.date,
+              created_at: e.created_at,
+              source: 'expense'
+            }))
+          ];
+        }
       } else if (supabase) {
         const [bookRes, salesRes, expRes] = await Promise.all([
           supabase.from('bookkeeping').select('*').eq('account_id', userInfo.account_id),
@@ -6102,17 +6301,20 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       }
 
       // Check product-specific access restriction
-      const userPerms = userInfo.permissions && typeof userInfo.permissions === 'string'
-        ? (() => { try { return JSON.parse(userInfo.permissions); } catch (e) { return {}; } })()
-        : (userInfo.permissions || {});
-      const isStaffOrManager = userInfo.role === 'staff' || userInfo.role === 'manager';
-      if (isStaffOrManager && userPerms.product_access_type === 'specific') {
-        const assignedIds = Array.isArray(userPerms.assigned_product_ids)
-          ? userPerms.assigned_product_ids.map((id: any) => Number(id)).filter((n: number) => !isNaN(n))
-          : [];
+      if (isProductRestrictedUser(userInfo)) {
+        const assignedIds = getAssignedProductIds(userInfo);
+        if (assignedIds.length === 0) {
+          return res.status(403).json({ error: "Forbidden: You have not been assigned any products to sell" });
+        }
         for (const it of items) {
           if (it.product_id && !assignedIds.includes(Number(it.product_id))) {
             return res.status(403).json({ error: `Forbidden: You do not have permission to sell product #${it.product_id}` });
+          }
+          if (it.variant_id) {
+            const { rows: vRows } = await pool.query('SELECT product_id FROM product_variants WHERE id = $1', [it.variant_id]);
+            if (vRows.length > 0 && !assignedIds.includes(Number(vRows[0].product_id))) {
+              return res.status(403).json({ error: `Forbidden: You do not have permission to sell this product variant` });
+            }
           }
         }
       }
@@ -6616,6 +6818,27 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     try {
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
+      if (!hasPermission(userInfo, 'can_manage_sales')) {
+        return res.status(403).json({ error: "Forbidden: Sales and invoicing permission required" });
+      }
+
+      if (isProductRestrictedUser(userInfo)) {
+        const assignedIds = getAssignedProductIds(userInfo);
+        if (assignedIds.length === 0) {
+          return res.status(403).json({ error: "Forbidden: You have not been assigned any products to manage" });
+        }
+        for (const it of items) {
+          if (it.product_id && !assignedIds.includes(Number(it.product_id))) {
+            return res.status(403).json({ error: `Forbidden: You do not have permission to sell product #${it.product_id}` });
+          }
+          if (it.variant_id) {
+            const { rows: vRows } = await pool.query('SELECT product_id FROM product_variants WHERE id = $1', [it.variant_id]);
+            if (vRows.length > 0 && !assignedIds.includes(Number(vRows[0].product_id))) {
+              return res.status(403).json({ error: `Forbidden: You do not have permission to sell this product variant` });
+            }
+          }
+        }
+      }
 
       let invoice_number = custom_invoice_number || ("INV-" + Date.now());
 
@@ -6824,6 +7047,12 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         return res.status(403).json({ error: "Forbidden: Sales and invoices access required" });
       }
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json([]);
+      }
+
       const limit = parseInt(req.query.limit as string) || 20;
       const offset = parseInt(req.query.offset as string) || 0;
 
@@ -6837,8 +7066,17 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         `;
         const params: any[] = [userInfo.account_id];
 
+        if (isRestricted) {
+          query += ` AND EXISTS (
+            SELECT 1 FROM sale_items si
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE si.sale_id = s.id AND COALESCE(si.product_id, pv.product_id) = ANY($${params.length + 1})
+          )`;
+          params.push(assignedIds);
+        }
+
         if (!hasPermission(userInfo, 'can_view_account_data')) {
-          query += ` AND s.staff_id = $2 `;
+          query += ` AND s.staff_id = $${params.length + 1} `;
           params.push(userInfo.id);
         }
 
@@ -6850,7 +7088,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         if (invoices.length > 0) {
           const saleIds = invoices.map(s => s.id);
           const { rows: items } = await pool.query(`
-            SELECT si.*, pv.size, pv.color, p.name as product_name_from_table, p.image as product_image, sv.name as service_name_from_table, sv.image_url as service_image
+            SELECT si.*, pv.size, pv.color, pv.product_id as pv_product_id, p.name as product_name_from_table, p.image as product_image, sv.name as service_name_from_table, sv.image_url as service_image
             FROM sale_items si
             LEFT JOIN product_variants pv ON si.variant_id = pv.id
             LEFT JOIN products p ON pv.product_id = p.id
@@ -6859,7 +7097,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
           `, [saleIds]);
 
           invoices.forEach(s => {
-            s.sale_items = items.filter(item => item.sale_id === s.id).map(item => ({
+            const validItems = items.filter(item => item.sale_id === s.id && (!isRestricted || assignedIds.includes(Number(item.product_id || item.pv_product_id))));
+            s.sale_items = validItems.map(item => ({
               ...item,
               unit_price: item.unit_price || 0,
               cost_price: item.cost_price || 0,
@@ -6869,6 +7108,11 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
               variant_info: `${item.size || ''} ${item.color || ''}`.trim()
             }));
             s.customer_name = s.customer_name || s.customer_name_from_table || 'Walk-in';
+            if (isRestricted) {
+              s.total_amount = s.sale_items.reduce((acc: number, it: any) => acc + (parseFloat(it.total_price) || 0), 0);
+              s.total_profit = s.sale_items.reduce((acc: number, it: any) => acc + (parseFloat(it.profit) || 0), 0);
+              s.cost_price_total = s.sale_items.reduce((acc: number, it: any) => acc + ((parseFloat(it.cost_price) || 0) * (it.quantity || 1)), 0);
+            }
           });
         }
         return res.json(invoices);
@@ -6915,41 +7159,85 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json({ count: 0, total_revenue: 0, total_profit: 0 });
+      }
+
       const range = req.query.range as string || 'all';
       const search = (req.query.search as string || '').toLowerCase();
       let dateFilter = '';
       const now = new Date();
       
       if (range === 'today') {
-        dateFilter = "AND created_at >= CURRENT_DATE";
+        dateFilter = "AND s.created_at >= CURRENT_DATE";
       } else if (range === 'week') {
-        dateFilter = "AND created_at >= NOW() - INTERVAL '7 days'";
+        dateFilter = "AND s.created_at >= NOW() - INTERVAL '7 days'";
       } else if (range === 'month') {
-        dateFilter = "AND created_at >= NOW() - INTERVAL '30 days'";
+        dateFilter = "AND s.created_at >= NOW() - INTERVAL '30 days'";
       }
 
       if (process.env.AWS_DB_PASSWORD) {
+        if (isRestricted) {
+          let query = `
+            SELECT 
+              COUNT(DISTINCT s.id) as count,
+              COALESCE(SUM(si.total_price), 0) as total_revenue,
+              COALESCE(SUM(si.profit), 0) as total_profit
+            FROM sale_items si
+            JOIN sales s ON si.sale_id = s.id
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE s.account_id = $1 
+              AND COALESCE(si.product_id, pv.product_id) = ANY($2)
+              ${dateFilter}
+          `;
+          const params: any[] = [userInfo.account_id, assignedIds];
+
+          if (search) {
+            query += ` AND (
+              LOWER(s.invoice_number) LIKE $${params.length + 1} OR 
+              LOWER(s.customer_name) LIKE $${params.length + 1} OR 
+              LOWER(s.payment_method) LIKE $${params.length + 1}
+            )`;
+            params.push(`%${search}%`);
+          }
+
+          if (!hasPermission(userInfo, 'can_view_account_data')) {
+            query += ` AND s.staff_id = $${params.length + 1}`;
+            params.push(userInfo.id);
+          }
+
+          const { rows: stats } = await pool.query(query, params);
+
+          return res.json({
+            count: parseInt(stats[0]?.count) || 0,
+            total_revenue: parseFloat(stats[0]?.total_revenue) || 0,
+            total_profit: parseFloat(stats[0]?.total_profit) || 0
+          });
+        }
+
         let query = `
           SELECT 
             COUNT(*) as count,
             SUM(total_amount) as total_revenue,
             SUM(total_profit) as total_profit
-          FROM sales 
-          WHERE account_id = $1 ${dateFilter}
+          FROM sales s
+          WHERE s.account_id = $1 ${dateFilter}
         `;
         const params: any[] = [userInfo.account_id];
 
         if (search) {
           query += ` AND (
-            LOWER(invoice_number) LIKE $${params.length + 1} OR 
-            LOWER(customer_name) LIKE $${params.length + 1} OR 
-            LOWER(payment_method) LIKE $${params.length + 1}
+            LOWER(s.invoice_number) LIKE $${params.length + 1} OR 
+            LOWER(s.customer_name) LIKE $${params.length + 1} OR 
+            LOWER(s.payment_method) LIKE $${params.length + 1}
           )`;
           params.push(`%${search}%`);
         }
 
         if (!hasPermission(userInfo, 'can_view_account_data')) {
-          query += ` AND staff_id = $${params.length + 1}`;
+          query += ` AND s.staff_id = $${params.length + 1}`;
           params.push(userInfo.id);
         }
 
@@ -7010,6 +7298,12 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         return res.json([]);
       }
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json([]);
+      }
+
       const limit = parseInt(req.query.limit as string) || 1000;
       const offset = parseInt(req.query.offset as string) || 0;
 
@@ -7025,8 +7319,17 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         `;
         const params: any[] = [userInfo.account_id];
 
+        if (isRestricted) {
+          query += ` AND EXISTS (
+            SELECT 1 FROM sale_items si
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE si.sale_id = s.id AND COALESCE(si.product_id, pv.product_id) = ANY($${params.length + 1})
+          )`;
+          params.push(assignedIds);
+        }
+
         if (!hasPermission(userInfo, 'can_view_account_data')) {
-          query += ` AND s.staff_id = $2 `;
+          query += ` AND s.staff_id = $${params.length + 1} `;
           params.push(userInfo.id);
         }
 
@@ -7038,7 +7341,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         if (sales.length > 0) {
           const saleIds = sales.map(s => s.id);
           const { rows: items } = await pool.query(`
-            SELECT si.*, pv.size, pv.color, p.name as product_name_from_table, p.image as product_image, sv.name as service_name_from_table, sv.image_url as service_image
+            SELECT si.*, pv.size, pv.color, pv.product_id as pv_product_id, p.name as product_name_from_table, p.image as product_image, sv.name as service_name_from_table, sv.image_url as service_image
             FROM sale_items si
             LEFT JOIN product_variants pv ON si.variant_id = pv.id
             LEFT JOIN products p ON pv.product_id = p.id
@@ -7047,7 +7350,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
           `, [saleIds]);
 
           sales.forEach(s => {
-            s.sale_items = items.filter(item => item.sale_id === s.id).map(item => ({
+            const validItems = items.filter(item => item.sale_id === s.id && (!isRestricted || assignedIds.includes(Number(item.product_id || item.pv_product_id))));
+            s.sale_items = validItems.map(item => ({
               ...item,
               unit_price: item.unit_price || 0,
               cost_price: item.cost_price || 0,
@@ -7057,6 +7361,11 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
               variant_info: `${item.size || ''} ${item.color || ''}`.trim()
             }));
             s.customer_name = s.customer_name || s.customer_name_from_table || 'Walk-in';
+            if (isRestricted) {
+              s.total_amount = s.sale_items.reduce((acc: number, it: any) => acc + (parseFloat(it.total_price) || 0), 0);
+              s.total_profit = s.sale_items.reduce((acc: number, it: any) => acc + (parseFloat(it.profit) || 0), 0);
+              s.cost_price_total = s.sale_items.reduce((acc: number, it: any) => acc + ((parseFloat(it.cost_price) || 0) * (it.quantity || 1)), 0);
+            }
           });
         }
         return res.json(sales);
@@ -7166,6 +7475,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     try {
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
+      if (isProductRestrictedUser(userInfo)) return res.status(403).json({ error: "Forbidden: You cannot clear all store sales" });
 
       if (process.env.AWS_DB_PASSWORD) {
         const client = await pool.connect();
@@ -7200,6 +7510,23 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     try {
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
+
+      if (isProductRestrictedUser(userInfo)) {
+        const assignedIds = getAssignedProductIds(userInfo);
+        const { rows: checkItems } = await pool.query(`
+          SELECT si.product_id, pv.product_id as pv_product_id 
+          FROM sale_items si 
+          LEFT JOIN product_variants pv ON si.variant_id = pv.id 
+          WHERE si.sale_id = $1 AND si.account_id = $2
+        `, [id, userInfo.account_id]);
+        const hasUnassigned = checkItems.some(si => {
+          const pId = si.product_id || si.pv_product_id;
+          return pId && !assignedIds.includes(Number(pId));
+        });
+        if (hasUnassigned) {
+          return res.status(403).json({ error: "Forbidden: You do not have permission to delete this sale" });
+        }
+      }
 
       if (process.env.AWS_DB_PASSWORD) {
         const client = await pool.connect();
@@ -7499,7 +7826,77 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const now = new Date();
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json({
+          total_products: 0,
+          total_sales_count: 0,
+          total_stock: 0,
+          low_stock_count: 0,
+          weekly_sales: 0,
+          weekly_profit: 0,
+          weekly_expenses: 0
+        });
+      }
+
       if (process.env.AWS_DB_PASSWORD) {
+        const { rows: settingsRows } = await pool.query('SELECT low_stock_threshold FROM settings WHERE account_id = $1', [userInfo.account_id]);
+        const globalThreshold = settingsRows[0]?.low_stock_threshold || 5;
+
+        if (isRestricted) {
+          const { rows: productsCount } = await pool.query('SELECT COUNT(*) FROM products WHERE account_id = $1 AND id = ANY($2)', [userInfo.account_id, assignedIds]);
+          
+          let salesCountQuery = `
+            SELECT COUNT(DISTINCT s.id) as count 
+            FROM sales s 
+            JOIN sale_items si ON si.sale_id = s.id 
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id 
+            WHERE s.account_id = $1 AND COALESCE(si.product_id, pv.product_id) = ANY($2)
+          `;
+          const salesParams: any[] = [userInfo.account_id, assignedIds];
+          if (!hasPermission(userInfo, 'can_view_account_data')) {
+            salesCountQuery += ` AND s.staff_id = $3`;
+            salesParams.push(userInfo.id);
+          }
+          const { rows: salesCount } = await pool.query(salesCountQuery, salesParams);
+
+          const { rows: stockStats } = await pool.query(`
+            SELECT 
+              SUM(pv.quantity) as total_stock,
+              COUNT(*) FILTER (WHERE pv.quantity <= COALESCE(pv.low_stock_threshold, $3)) as low_stock_count
+            FROM product_variants pv 
+            JOIN products p ON pv.product_id = p.id
+            WHERE p.account_id = $1 AND p.id = ANY($2)
+          `, [userInfo.account_id, assignedIds, globalThreshold]);
+
+          let weeklySalesQuery = `
+            SELECT 
+              COALESCE(SUM(si.total_price), 0) as weekly_sales,
+              COALESCE(SUM(si.profit), 0) as weekly_profit
+            FROM sale_items si
+            JOIN sales s ON si.sale_id = s.id
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE s.account_id = $1 AND s.created_at >= $2 AND COALESCE(si.product_id, pv.product_id) = ANY($3)
+          `;
+          const weeklyParams: any[] = [userInfo.account_id, sevenDaysAgo, assignedIds];
+          if (!hasPermission(userInfo, 'can_view_account_data')) {
+            weeklySalesQuery += ` AND s.staff_id = $4`;
+            weeklyParams.push(userInfo.id);
+          }
+          const { rows: weeklySalesData } = await pool.query(weeklySalesQuery, weeklyParams);
+
+          return res.json({
+            total_products: parseInt(productsCount[0]?.count) || 0,
+            total_sales_count: parseInt(salesCount[0]?.count) || 0,
+            total_stock: parseInt(stockStats[0]?.total_stock) || 0,
+            low_stock_count: parseInt(stockStats[0]?.low_stock_count) || 0,
+            weekly_sales: parseFloat(weeklySalesData[0]?.weekly_sales) || 0,
+            weekly_profit: parseFloat(weeklySalesData[0]?.weekly_profit) || 0,
+            weekly_expenses: 0
+          });
+        }
+
         const { rows: productsCount } = await pool.query('SELECT COUNT(*) FROM products WHERE account_id = $1', [userInfo.account_id]);
         
         let salesCountQuery = 'SELECT COUNT(*) FROM sales WHERE account_id = $1';
@@ -7515,10 +7912,6 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         }
 
         const { rows: salesCount } = await pool.query(salesCountQuery, salesParams);
-        
-        // Optimized stock calculation in SQL
-        const { rows: settingsRows } = await pool.query('SELECT low_stock_threshold FROM settings WHERE account_id = $1', [userInfo.account_id]);
-        const globalThreshold = settingsRows[0]?.low_stock_threshold || 5;
         
         const { rows: stockStats } = await pool.query(`
           SELECT 
@@ -7624,21 +8017,50 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         return res.status(503).json({ error: "Database not available (AWS RDS not configured)" });
       }
 
-      let salesQuery = "SELECT created_at, total_amount FROM sales WHERE account_id = $1 AND created_at >= NOW() - INTERVAL '7 days'";
-      const salesParams: any[] = [userInfo.account_id];
-
-      if (!hasPermission(userInfo, 'can_view_account_data')) {
-        salesQuery += ' AND staff_id = $2';
-        salesParams.push(userInfo.id);
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        const today = new Date();
+        const emptyTrends = [];
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date();
+          d.setDate(today.getDate() - i);
+          emptyTrends.push({ date: d.toISOString().split('T')[0], revenue: 0, expenses: 0, profit: 0 });
+        }
+        return res.json(emptyTrends);
       }
 
-      const { rows: sales } = await pool.query(
-        salesQuery + ' ORDER BY created_at ASC',
-        salesParams
-      );
+      let salesQuery: string;
+      const salesParams: any[] = [userInfo.account_id];
+
+      if (isRestricted) {
+        salesQuery = `
+          SELECT s.created_at, SUM(si.total_price) as total_amount
+          FROM sales s
+          JOIN sale_items si ON si.sale_id = s.id
+          LEFT JOIN product_variants pv ON si.variant_id = pv.id
+          WHERE s.account_id = $1 AND s.created_at >= NOW() - INTERVAL '7 days'
+            AND COALESCE(si.product_id, pv.product_id) = ANY($2)
+        `;
+        salesParams.push(assignedIds);
+        if (!hasPermission(userInfo, 'can_view_account_data')) {
+          salesQuery += ` AND s.staff_id = $${salesParams.length + 1}`;
+          salesParams.push(userInfo.id);
+        }
+        salesQuery += ` GROUP BY s.id, s.created_at ORDER BY s.created_at ASC`;
+      } else {
+        salesQuery = "SELECT created_at, total_amount FROM sales WHERE account_id = $1 AND created_at >= NOW() - INTERVAL '7 days'";
+        if (!hasPermission(userInfo, 'can_view_account_data')) {
+          salesQuery += ' AND staff_id = $2';
+          salesParams.push(userInfo.id);
+        }
+        salesQuery += ' ORDER BY created_at ASC';
+      }
+
+      const { rows: sales } = await pool.query(salesQuery, salesParams);
 
       let expenses: any[] = [];
-      if (hasPermission(userInfo, 'can_view_expenses')) {
+      if (!isRestricted && hasPermission(userInfo, 'can_view_expenses')) {
         const { rows: expensesRows } = await pool.query(
           "SELECT date, amount FROM expenses WHERE account_id = $1 AND date >= CURRENT_DATE - INTERVAL '7 days' ORDER BY date ASC",
           [userInfo.account_id]
@@ -7694,18 +8116,30 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
 
       if (!hasPermission(userInfo, 'can_view_dashboard')) return res.status(403).json({ error: "Forbidden" });
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json([]);
+      }
+
       let data: any[] = [];
       if (process.env.AWS_DB_PASSWORD) {
         let query = `
           SELECT si.quantity, si.unit_price, si.total_price, si.product_name, si.service_name
           FROM sale_items si
           JOIN sales s ON si.sale_id = s.id
+          LEFT JOIN product_variants pv ON si.variant_id = pv.id
           WHERE si.account_id = $1
         `;
         const params: any[] = [userInfo.account_id];
 
+        if (isRestricted) {
+          query += ` AND COALESCE(si.product_id, pv.product_id) = ANY($${params.length + 1})`;
+          params.push(assignedIds);
+        }
+
         if (!hasPermission(userInfo, 'can_view_account_data')) {
-          query += ' AND s.staff_id = $2';
+          query += ` AND s.staff_id = $${params.length + 1}`;
           params.push(userInfo.id);
         }
 
@@ -7783,7 +8217,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
       
-      if (userInfo.role === 'staff') return res.status(403).json({ error: "Forbidden" });
+      if (userInfo.role === 'staff' || isProductRestrictedUser(userInfo)) return res.json([]);
 
       let data: any[] = [];
       if (process.env.AWS_DB_PASSWORD) {
@@ -7817,24 +8251,53 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const userInfo = await getAccountId(req);
       if (!userInfo) return res.status(401).json({ error: "Unauthorized" });
 
+      const isRestricted = isProductRestrictedUser(userInfo);
+      const assignedIds = getAssignedProductIds(userInfo);
+      if (isRestricted && assignedIds.length === 0) {
+        return res.json([]);
+      }
+
       let data: any[] = [];
       let users: any[] = [];
 
       if (process.env.AWS_DB_PASSWORD) {
-        let salesQuery = "SELECT staff_id, total_amount, total_profit FROM sales WHERE account_id = $1 AND created_at >= NOW() - INTERVAL '30 days'";
-        let usersQuery = 'SELECT id, name FROM users WHERE account_id = $1';
+        let salesQuery: string;
         const params: any[] = [userInfo.account_id];
 
+        if (isRestricted) {
+          salesQuery = `
+            SELECT s.staff_id, SUM(si.total_price) as total_amount, SUM(si.profit) as total_profit
+            FROM sales s
+            JOIN sale_items si ON si.sale_id = s.id
+            LEFT JOIN product_variants pv ON si.variant_id = pv.id
+            WHERE s.account_id = $1 AND s.created_at >= NOW() - INTERVAL '30 days'
+              AND COALESCE(si.product_id, pv.product_id) = ANY($2)
+          `;
+          params.push(assignedIds);
+          if (userInfo.role === 'staff') {
+            salesQuery += ` AND s.staff_id = $3`;
+            params.push(userInfo.id);
+          }
+          salesQuery += ` GROUP BY s.id, s.staff_id`;
+        } else {
+          salesQuery = "SELECT staff_id, total_amount, total_profit FROM sales WHERE account_id = $1 AND created_at >= NOW() - INTERVAL '30 days'";
+          if (userInfo.role === 'staff') {
+            salesQuery += ' AND staff_id = $2';
+            params.push(userInfo.id);
+          }
+        }
+
+        let usersQuery = 'SELECT id, name FROM users WHERE account_id = $1';
+        const userParams: any[] = [userInfo.account_id];
         if (userInfo.role === 'staff') {
-          salesQuery += ' AND staff_id = $2';
           usersQuery += ' AND id = $2';
-          params.push(userInfo.id);
+          userParams.push(userInfo.id);
         }
 
         const { rows: salesRows } = await pool.query(salesQuery, params);
         data = salesRows;
 
-        const { rows: usersRows } = await pool.query(usersQuery, params);
+        const { rows: usersRows } = await pool.query(usersQuery, userParams);
         users = usersRows;
       } else if (supabase) {
         let salesQuery = supabase
@@ -7877,7 +8340,11 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
 
       const performance = Array.from(performanceMap.entries()).map(([name, values]) => ({
         name,
-        ...values
+        total_sales: values.sales,
+        transaction_count: values.count,
+        sales: values.sales,
+        profit: values.profit,
+        count: values.count
       }));
 
       res.json(performance);

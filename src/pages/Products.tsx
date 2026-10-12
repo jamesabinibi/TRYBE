@@ -113,10 +113,23 @@ export default function Products() {
     enabled: !!user
   });
 
+  const isProductRestricted = (user?.role === 'staff' || user?.role === 'manager') && user?.permissions?.product_access_type === 'specific';
+  const assignedProductIds: number[] = isProductRestricted && Array.isArray(user?.permissions?.assigned_product_ids)
+    ? user.permissions.assigned_product_ids.map(Number)
+    : [];
+
+  const services = isProductRestricted ? [] : (inventoryData?.services || []);
+
   const [products, setProducts] = useState<any[]>(() => {
     try {
       const cached = localStorage.getItem('cached_products');
-      if (cached) return JSON.parse(cached);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (isProductRestricted) {
+          return Array.isArray(parsed) ? parsed.filter((p: any) => assignedProductIds.includes(Number(p.id))) : [];
+        }
+        return parsed;
+      }
     } catch (e) {}
     return [];
   });
@@ -210,7 +223,6 @@ export default function Products() {
     refetchInventory();
   };
 
-  const services = inventoryData?.services || [];
   const categories = inventoryData?.categories || [];
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -712,7 +724,7 @@ export default function Products() {
             <p className="text-zinc-500 dark:text-zinc-400">Manage your products, services and stock levels.</p>
           </div>
           <div className="flex items-center gap-3">
-             {(user?.role !== 'staff' || (user?.role === 'staff' && user?.permissions?.can_manage_products)) && (
+             {(!isProductRestricted && (user?.role !== 'staff' || (user?.role === 'staff' && user?.permissions?.can_manage_products))) && (
                 <div className="relative group" ref={addMenuRef}>
                   <button 
                     onClick={() => setShowAddMenu(!showAddMenu)}
@@ -813,16 +825,18 @@ export default function Products() {
                 Products
                 {activeSubTab === 'products' && <motion.div layoutId="activeSubTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand rounded-full" />}
               </button>
-              <button 
-                onClick={() => setActiveSubTab('services')}
-                className={cn(
-                  "pb-2 text-sm font-bold transition-all relative",
-                  activeSubTab === 'services' ? "text-brand" : "text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300"
-                )}
-              >
-                Services
-                {activeSubTab === 'services' && <motion.div layoutId="activeSubTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand rounded-full" />}
-              </button>
+              {!isProductRestricted && (
+                <button 
+                  onClick={() => setActiveSubTab('services')}
+                  className={cn(
+                    "pb-2 text-sm font-bold transition-all relative",
+                    activeSubTab === 'services' ? "text-brand" : "text-zinc-400 dark:text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-300"
+                  )}
+                >
+                  Services
+                  {activeSubTab === 'services' && <motion.div layoutId="activeSubTab" className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand rounded-full" />}
+                </button>
+              )}
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">

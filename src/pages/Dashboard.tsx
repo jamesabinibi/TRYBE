@@ -129,6 +129,8 @@ export default function Dashboard() {
   const brandColor = '#4facfe';
   const currency = globalSettings?.currency || 'NGN';
   const [isForecasting, setIsForecasting] = useState(false);
+  const isRestricted = (user?.role === 'staff' || user?.role === 'manager') && user?.permissions?.product_access_type === 'specific';
+  const assignedCount = Array.isArray(user?.permissions?.assigned_product_ids) ? user.permissions.assigned_product_ids.length : 0;
 
   const { data: dashboardData, isLoading } = useQuery('dashboard_data', async () => {
     const batchRes = await fetchWithAuth('/api/batch', {
@@ -347,6 +349,26 @@ export default function Dashboard() {
         </div>
       </motion.div>
 
+      {/* Assigned Product Scope Banner */}
+      {isRestricted && (
+        <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0">
+              <Package className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-zinc-900 dark:text-white uppercase tracking-wider">Product Restricted Scope Active</p>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Dashboard metrics, sales, trends, invoices, and stock alerts reflect strictly your {assignedCount} assigned product{assignedCount === 1 ? '' : 's'}.
+              </p>
+            </div>
+          </div>
+          <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-700 dark:text-amber-400 px-3 py-1 rounded-full whitespace-nowrap shrink-0">
+            {assignedCount} Product{assignedCount === 1 ? '' : 's'} Assigned
+          </span>
+        </div>
+      )}
+
       {/* Quick Actions */}
       <div className="grid grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
         <QuickAction 
@@ -355,18 +377,22 @@ export default function Dashboard() {
           label="New Sale" 
           color="vibrant-gradient text-white" 
         />
-        <QuickAction 
-          to="/products" 
-          icon={Package} 
-          label="Add Product" 
-          color="vibrant-gradient-purple text-white" 
-        />
-        <QuickAction 
-          to="/finance?tab=expenses" 
-          icon={DollarSign} 
-          label="Add Expense" 
-          color="vibrant-gradient-pink text-white" 
-        />
+        {!isRestricted && (
+          <QuickAction 
+            to="/products" 
+            icon={Package} 
+            label="Add Product" 
+            color="vibrant-gradient-purple text-white" 
+          />
+        )}
+        {!isRestricted && (
+          <QuickAction 
+            to="/finance?tab=expenses" 
+            icon={DollarSign} 
+            label="Add Expense" 
+            color="vibrant-gradient-pink text-white" 
+          />
+        )}
         <QuickAction 
           to="/customers" 
           icon={Users} 
@@ -442,7 +468,7 @@ export default function Dashboard() {
           gradient="bg-brand"
           icon={TrendingUp}
         />
-        {user?.role !== 'staff' && (
+        {!isRestricted && user?.role !== 'staff' && (
           <>
             <StatCard 
               title="Expenses This Week" 
@@ -459,6 +485,15 @@ export default function Dashboard() {
               icon={DollarSign}
             />
           </>
+        )}
+        {isRestricted && (
+          <StatCard 
+            title="Product Profit (Weekly)" 
+            value={<CurrencyDisplay amount={summary.weekly_profit || 0} currencyCode={currency} />} 
+            color="vibrant-gradient-purple text-white"
+            gradient="bg-purple-500"
+            icon={DollarSign}
+          />
         )}
         <StatCard 
           title="Total Sales" 
@@ -478,7 +513,7 @@ export default function Dashboard() {
                 <div className="w-2 h-2 rounded-full bg-brand" />
                 <span className="label-text">Revenue</span>
               </div>
-              {user?.role !== 'staff' && (
+              {!isRestricted && user?.role !== 'staff' && (
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-red-500" />
                   <span className="label-text">Expenses</span>
@@ -526,7 +561,7 @@ export default function Dashboard() {
                     strokeWidth={3} 
                     animationDuration={1500}
                   />
-                  {user?.role !== 'staff' && (
+                  {!isRestricted && user?.role !== 'staff' && (
                     <Area 
                       type="natural" 
                       dataKey="expenses" 
