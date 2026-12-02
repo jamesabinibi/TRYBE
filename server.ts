@@ -100,6 +100,7 @@ import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import { GoogleGenAI, Type } from "@google/genai";
 import { v2 as cloudinary } from 'cloudinary';
+import sharp from 'sharp';
 
 const __dirname = path.resolve();
 
@@ -193,16 +194,31 @@ async function uploadToS3(base64Data: string, folder: string = 'products') {
 }
 
 async function uploadToCloudinary(base64Data: string, folder: string = 'products') {
-  // If AWS S3 is configured, use it instead of Cloudinary
-  if (process.env.AWS_S3_BUCKET_NAME) {
-    return uploadToS3(base64Data, folder);
-  }
-
   if (!process.env.CLOUDINARY_CLOUD_NAME || !base64Data || !base64Data.startsWith('data:image')) {
     return base64Data;
   }
   try {
-    const result = await cloudinary.uploader.upload(base64Data, {
+    let payload = base64Data;
+    // If base64 payload is larger than ~1MB (often 10-25MB for raw phone photos),
+    // pre-compress with sharp to 1200x1200px 80% JPEG. This keeps it well below Cloudinary free limits
+    // and saves storage & bandwidth credits (maximum cost efficiency).
+    if (base64Data.length > 1000000) {
+      try {
+        const matches = base64Data.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
+        if (matches && matches[2]) {
+          const rawBuffer = Buffer.from(matches[2], 'base64');
+          const compressed = await sharp(rawBuffer)
+            .resize(1200, 1200, { fit: 'inside', withoutEnlargement: true })
+            .jpeg({ quality: 80 })
+            .toBuffer();
+          payload = `data:image/jpeg;base64,${compressed.toString('base64')}`;
+        }
+      } catch (compErr: any) {
+        console.warn('[CLOUDINARY] Pre-compression skipped:', compErr.message);
+      }
+    }
+
+    const result = await cloudinary.uploader.upload(payload, {
       folder,
       resource_type: 'auto',
       transformation: [
@@ -226,8 +242,8 @@ console.log(`[INIT] VERCEL: ${process.env.VERCEL}`);
 // Supabase removed
 
 // Email transporter setup
-let smtpHost = (process.env.SMTP_HOST || 'email-smtp.us-east-1.amazonaws.com').trim();
-// Fix common typos in the host
+let smtpHost = (process.env.SMTP_HOST || '').trim();
+// Fix common typos in AWS SES host if still used
 if (smtpHost.includes('emai-smtp') || smtpHost.includes('us.east-1')) {
   smtpHost = 'email-smtp.us-east-1.amazonaws.com';
 }
@@ -1402,10 +1418,10 @@ async function sendEmail(to: string, subject: string, text: string, html?: strin
     // Check environment first, then database
     let user = process.env.SMTP_USER;
     let pass = process.env.SMTP_PASS;
-    let host = process.env.SMTP_HOST || 'email-smtp.us-east-1.amazonaws.com';
-    let port = process.env.SMTP_PORT || '587';
-    let secure = process.env.SMTP_SECURE === 'true';
-    let fromAddress = process.env.SMTP_FROM || '"Gryndee" <noreply@gryndee.com>';
+    let host = process.env.SMTP_HOST;
+    let port = process.env.SMTP_PORT;
+    let secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : false;
+    let fromAddress = process.env.SMTP_FROM;
 
     if (!user || user === 'mock_user') {
       user = await getSystemSetting('SMTP_USER') || '';
@@ -1413,6 +1429,20 @@ async function sendEmail(to: string, subject: string, text: string, html?: strin
     if (!pass) {
       pass = await getSystemSetting('SMTP_PASS') || '';
     }
+    if (!host) {
+      host = await getSystemSetting('SMTP_HOST') || 'smtp-relay.brevo.com';
+    }
+    if (!port) {
+      port = await getSystemSetting('SMTP_PORT') || '587';
+    }
+    const dbSecure = await getSystemSetting('SMTP_SECURE');
+    if (!process.env.SMTP_SECURE && dbSecure !== null && dbSecure !== undefined) {
+      secure = dbSecure === 'true';
+    }
+    if (!fromAddress) {
+      fromAddress = await getSystemSetting('SMTP_FROM') || '"Gryndee" <noreply@gryndee.com>';
+    }
+
     if (!user) {
       console.warn('[EMAIL] SMTP_USER not set in ENV or DB. Cannot send real email.');
       throw new Error('SMTP_USER is not configured.');
@@ -3486,7 +3516,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       try {
         const client = await pool.connect();
         dbStatus.rds = true;
-        dbStatus.active_db = 'AWS RDS';
+        dbStatus.active_db = 'PostgreSQL (Supabase)';
         client.release();
       } catch (e) {
         console.error('[TEST] RDS Connection failed:', e);

@@ -2227,7 +2227,7 @@ export default function SuperAdmin() {
                     type="text"
                     value={smtpConfig.host}
                     onChange={(e) => setSmtpConfig({...smtpConfig, host: e.target.value})}
-                    placeholder="e.g. email-smtp.us-east-1.amazonaws.com"
+                    placeholder="e.g. smtp-relay.brevo.com or smtp.resend.com"
                   />
                 </div>
 

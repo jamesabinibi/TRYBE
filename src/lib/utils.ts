@@ -83,35 +83,15 @@ export const getOptimizedImageUrl = (url: string | undefined | null, width: numb
   if (!url) return '';
   if (url.startsWith('blob:') || url.startsWith('data:')) return url;
   
-  let key = url;
-  if (url.startsWith('/api/images/')) {
-    key = url.replace('/api/images/', '');
-  } else if (url.startsWith('http')) {
-    try {
-      const urlObj = new URL(url);
-      key = urlObj.pathname.substring(1);
-      
-      if (url.includes('amazonaws.com')) {
-        // For S3 URLs, the key is just the pathname without the leading slash
-        key = urlObj.pathname.substring(1);
-      } else if (url.includes('cloudinary.com')) {
-        const uploadIndex = url.indexOf('/upload/');
-        if (uploadIndex !== -1) {
-           const afterUpload = url.substring(uploadIndex + 8);
-           const parts = afterUpload.split('/');
-           if (parts.length > 1 && parts[0].startsWith('v')) {
-             key = parts.slice(1).join('/');
-           } else {
-             key = afterUpload;
-           }
-        }
-      }
-    } catch (e) {
-      // fallback
+  // Direct Cloudinary CDN optimization (eliminates AWS Lambda cost and optimizes delivery)
+  if (url.includes('res.cloudinary.com')) {
+    if (url.includes('/upload/w_') || url.includes('/upload/c_')) {
+      return url;
     }
+    return url.replace('/upload/', `/upload/w_${width},c_limit,f_auto,q_auto/`);
   }
   
-  return `https://pmp323myg6rsao42jsmdzpidb40xhakc.lambda-url.us-east-1.on.aws/?key=${encodeURIComponent(key)}&w=${width}`;
+  return url;
 };
 
 export async function apiFetch(url: string, options: RequestInit = {}) {
