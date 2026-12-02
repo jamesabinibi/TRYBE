@@ -573,10 +573,10 @@ export default function Register() {
                     className="space-y-4 text-sm text-zinc-600 dark:text-zinc-400 font-light"
                     dangerouslySetInnerHTML={{ __html: legalDocs.terms_and_conditions || `
                       <h4 class="label-text">1. Acceptance of Terms</h4>
-                      <p>By accessing and using Gryndee, you agree to be bound by these Terms and Conditions. If you do not agree to all of these terms, do not use the service.</p>
+                      <p>By accessing and using Gryndaz, you agree to be bound by these Terms and Conditions. If you do not agree to all of these terms, do not use the service.</p>
                       
                       <h4 class="label-text">2. Description of Service</h4>
-                      <p>Gryndee provides inventory management, sales tracking, and business analytics tools for small and medium-sized businesses.</p>
+                      <p>Gryndaz provides inventory management, sales tracking, and business analytics tools for small and medium-sized businesses.</p>
                       
                       <h4 class="label-text">3. User Accounts</h4>
                       <p>You are responsible for maintaining the confidentiality of your account credentials and for all activities that occur under your account.</p>

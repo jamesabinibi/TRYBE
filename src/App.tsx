@@ -307,7 +307,7 @@ const Sidebar = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) 
           </div>
           <div className="flex items-center justify-between pt-2 border-t border-zinc-200/50 dark:border-white/5">
             <span className="text-[9px] font-bold text-zinc-300 dark:text-zinc-600 uppercase tracking-[0.2em]">© 2026</span>
-            <span className="text-[8px] font-bold text-brand uppercase tracking-widest">Gryndee Enterprises</span>
+            <span className="text-[8px] font-bold text-brand uppercase tracking-widest">Gryndaz Enterprises</span>
           </div>
         </div>
       </motion.aside>
@@ -464,7 +464,7 @@ export default function App() {
     : appLogo;
 
   businessLogo = ensureAbsoluteUrl(businessLogo);
-  const businessName = currentSettings?.business_name || currentLandingConfig?.logo?.text || 'Gryndee';
+  const businessName = currentSettings?.business_name || currentLandingConfig?.logo?.text || 'Gryndaz';
 
   useEffect(() => {
     const root = document.documentElement;
@@ -477,7 +477,7 @@ export default function App() {
 
   useEffect(() => {
     if (settings?.business_name) {
-      document.title = `${settings.business_name} | Gryndee`;
+      document.title = `${settings.business_name} | Gryndaz`;
     }
   }, [settings]);
 

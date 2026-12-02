@@ -74,7 +74,7 @@ export const generatePDF = async (data: any, settings: any) => {
     doc.setFont('helvetica', 'bold');
     // Position business name based on logo
     const nameX = logoLoaded ? 20 + logoWidth : 20;
-    doc.text(settings?.business_name || 'Gryndee', nameX, 35);
+    doc.text(settings?.business_name || 'Gryndaz', nameX, 35);
     
     doc.setFontSize(12);
     doc.setFont('helvetica', 'normal');
@@ -98,7 +98,7 @@ export const generatePDF = async (data: any, settings: any) => {
     doc.setTextColor(40, 40, 40);
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
-    doc.text(settings?.business_name || 'Gryndee', 20, y);
+    doc.text(settings?.business_name || 'Gryndaz', 20, y);
     doc.text(rec.name, 110, y);
 
     y += 6;
@@ -314,7 +314,7 @@ export const generatePDF = async (data: any, settings: any) => {
     
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
-    doc.text(settings?.business_name || 'Gryndee', pageWidth / 2, adjustedFooterY + (splitTerms.length * 4) + 1, { align: 'center' });
+    doc.text(settings?.business_name || 'Gryndaz', pageWidth / 2, adjustedFooterY + (splitTerms.length * 4) + 1, { align: 'center' });
 
     doc.save(`Invoice_${num}.pdf`);
   } catch (error) {

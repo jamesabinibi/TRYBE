@@ -507,7 +507,7 @@ export default function Sales() {
   const handleCopyLink = (sale: any) => {
     let baseUrl = window.location.origin;
     if (baseUrl.includes('localhost') || baseUrl.includes('capacitor://')) {
-      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndee.com';
+      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndaz.com';
     }
     const link = `${baseUrl}/invoice/${sale.id}`;
     navigator.clipboard.writeText(link);
@@ -517,21 +517,21 @@ export default function Sales() {
   const handleShareEmail = (sale: any) => {
     let baseUrl = window.location.origin;
     if (baseUrl.includes('localhost') || baseUrl.includes('capacitor://')) {
-      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndee.com';
+      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndaz.com';
     }
     const shareUrl = `${baseUrl}/invoice/${sale.id}`;
-    const subject = `Invoice from ${settings?.business_name || 'Gryndee'} - #${sale.invoice_number}`;
-    const body = `Hi ${sale.customer_name || 'Customer'},\n\nPlease find your invoice #${sale.invoice_number} for the amount of ${formatCurrency(sale.total_amount, currency)}.\n\nYou can view it here: ${shareUrl}\n\nThank you for your business!\n\nBest regards,\n${settings?.business_name || 'Gryndee'}`;
+    const subject = `Invoice from ${settings?.business_name || 'Gryndaz'} - #${sale.invoice_number}`;
+    const body = `Hi ${sale.customer_name || 'Customer'},\n\nPlease find your invoice #${sale.invoice_number} for the amount of ${formatCurrency(sale.total_amount, currency)}.\n\nYou can view it here: ${shareUrl}\n\nThank you for your business!\n\nBest regards,\n${settings?.business_name || 'Gryndaz'}`;
     window.location.href = `mailto:${sale.customer_email || ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
 
   const handleShareWhatsApp = (sale: any) => {
     let baseUrl = window.location.origin;
     if (baseUrl.includes('localhost') || baseUrl.includes('capacitor://')) {
-      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndee.com';
+      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndaz.com';
     }
     const shareUrl = `${baseUrl}/invoice/${sale.id}`;
-    const message = `Hi ${sale.customer_name || 'Customer'},\n\nHere is your invoice #${sale.invoice_number} from ${settings?.business_name || 'Gryndee'}.\n\nTotal Amount: ${formatCurrency(sale.total_amount, currency)}\n\nView Invoice: ${shareUrl}\n\nThank you for your business!`;
+    const message = `Hi ${sale.customer_name || 'Customer'},\n\nHere is your invoice #${sale.invoice_number} from ${settings?.business_name || 'Gryndaz'}.\n\nTotal Amount: ${formatCurrency(sale.total_amount, currency)}\n\nView Invoice: ${shareUrl}\n\nThank you for your business!`;
     const whatsappUrl = `https://wa.me/${sale.customer_phone?.replace(/\D/g, '') || ''}?text=${encodeURIComponent(message)}`;
     window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
   };

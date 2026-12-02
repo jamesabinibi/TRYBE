@@ -27,14 +27,21 @@ console.error = (...args) => {
 
 dotenv.config({ override: true });
 
-// Normalize and configure PostgreSQL connection string
-const SUPABASE_PG_URL = 'postgresql://postgres:Ab%40midele1980@db.crhfiaeezettshwivzig.supabase.co:5432/postgres';
+// Normalize and configure PostgreSQL connection string (IPv4 pooler for Render/Railway compatibility)
+const SUPABASE_PG_URL = 'postgresql://postgres.crhfiaeezettshwivzig:Ab%40midele1980@aws-0-eu-west-1.pooler.supabase.com:5432/postgres';
 
 let activeDbUrl = process.env.DATABASE_URL;
 if (!activeDbUrl || !activeDbUrl.startsWith('postgres') || activeDbUrl.includes('linqzy-default-rtdb')) {
   activeDbUrl = process.env.POSTGRES_URL || SUPABASE_PG_URL;
-  process.env.DATABASE_URL = activeDbUrl;
 }
+
+// Convert direct IPv6 Supabase URL to IPv4 pooler if used on platforms without IPv6 egress (e.g. Render free tier)
+if (activeDbUrl && activeDbUrl.includes('db.crhfiaeezettshwivzig.supabase.co')) {
+  activeDbUrl = activeDbUrl
+    .replace('db.crhfiaeezettshwivzig.supabase.co', 'aws-0-eu-west-1.pooler.supabase.com')
+    .replace('//postgres:', '//postgres.crhfiaeezettshwivzig:');
+}
+process.env.DATABASE_URL = activeDbUrl;
 
 // Auto-populate / override DB config from PostgreSQL connection string
 if (activeDbUrl && (activeDbUrl.startsWith('postgres://') || activeDbUrl.startsWith('postgresql://'))) {
@@ -51,11 +58,11 @@ if (activeDbUrl && (activeDbUrl.startsWith('postgres://') || activeDbUrl.startsW
   }
 }
 
-// Fallback safeguard against obsolete AWS RDS host if it lingered
-if (!process.env.AWS_DB_HOST || process.env.AWS_DB_HOST.includes('cevskqcic97b') || process.env.AWS_DB_HOST.includes('gryndee-db')) {
-  process.env.AWS_DB_HOST = 'db.crhfiaeezettshwivzig.supabase.co';
+// Fallback safeguard against obsolete AWS RDS host or IPv6-only Supabase host
+if (!process.env.AWS_DB_HOST || process.env.AWS_DB_HOST.includes('cevskqcic97b') || process.env.AWS_DB_HOST.includes('gryndee-db') || process.env.AWS_DB_HOST.includes('db.crhfiaeezettshwivzig.supabase.co')) {
+  process.env.AWS_DB_HOST = 'aws-0-eu-west-1.pooler.supabase.com';
   process.env.AWS_DB_PORT = '5432';
-  process.env.AWS_DB_USER = 'postgres';
+  process.env.AWS_DB_USER = 'postgres.crhfiaeezettshwivzig';
   process.env.AWS_DB_PASSWORD = 'Ab@midele1980';
   process.env.AWS_DB_NAME = 'postgres';
   process.env.DATABASE_URL = SUPABASE_PG_URL;
@@ -331,11 +338,11 @@ async function initAwsDb() {
 
         INSERT INTO automated_email_templates (type, subject, body, delay_hours)
         VALUES 
-          ('no_product_24h', 'Start your journey with Gryndee!', 'Hi {name},\n\nWe noticed you haven''t added any products or services yet. Adding your first item is the first step to growing your business!\n\nBest regards,\nThe Gryndee Team', 24),
-          ('no_sales_48h', 'Boost your sales with Gryndee!', 'Hi {name},\n\nIt''s been a couple of days and you haven''t recorded any sales yet. Need help getting started? Check out our guides or reach out to support!\n\nBest regards,\nThe Gryndee Team', 48),
-          ('premium_feature_promo', 'Unlock Pro Features with Gryndee!', 'Hi {name},\n\nDid you know Gryndee offers powerful Pro features like AI-powered receipt scanning, automated bookkeeping, and advanced analytics?\n\nUpgrade today to take your business to the next level!\n\nBest regards,\nThe Gryndee Team', 72),
-          ('referral_followup', 'Share the Love and Earn Rewards!', 'Hi {name},\n\nWe hope you''re enjoying Gryndee! Did you know you can earn rewards by referring your friends?\n\nYour unique referral code is: {referral_code}\n\nShare this code with others, and when they sign up, you both get benefits!\n\nBest regards,\nThe Gryndee Team', 168),
-          ('tax_setup_reminder', 'Simplify Your Taxes with Gryndee!', 'Hi {name},\n\nDid you know Gryndee can help you manage your Nigerian tax obligations automatically? Setting up your tax profile takes less than a minute!\n\nHead over to the Tax Report page to specify your legal structure and see your estimated tax liability and filing deadlines.\n\nBest regards,\nThe Gryndee Team', 72),
+          ('no_product_24h', 'Start your journey with Gryndaz!', 'Hi {name},\n\nWe noticed you haven''t added any products or services yet. Adding your first item is the first step to growing your business!\n\nBest regards,\nThe Gryndaz Team', 24),
+          ('no_sales_48h', 'Boost your sales with Gryndaz!', 'Hi {name},\n\nIt''s been a couple of days and you haven''t recorded any sales yet. Need help getting started? Check out our guides or reach out to support!\n\nBest regards,\nThe Gryndaz Team', 48),
+          ('premium_feature_promo', 'Unlock Pro Features with Gryndaz!', 'Hi {name},\n\nDid you know Gryndaz offers powerful Pro features like AI-powered receipt scanning, automated bookkeeping, and advanced analytics?\n\nUpgrade today to take your business to the next level!\n\nBest regards,\nThe Gryndaz Team', 72),
+          ('referral_followup', 'Share the Love and Earn Rewards!', 'Hi {name},\n\nWe hope you''re enjoying Gryndaz! Did you know you can earn rewards by referring your friends?\n\nYour unique referral code is: {referral_code}\n\nShare this code with others, and when they sign up, you both get benefits!\n\nBest regards,\nThe Gryndaz Team', 168),
+          ('tax_setup_reminder', 'Simplify Your Taxes with Gryndaz!', 'Hi {name},\n\nDid you know Gryndaz can help you manage your Nigerian tax obligations automatically? Setting up your tax profile takes less than a minute!\n\nHead over to the Tax Report page to specify your legal structure and see your estimated tax liability and filing deadlines.\n\nBest regards,\nThe Gryndaz Team', 72),
           ('weekly_report', 'Your Weekly Business Report', 'Here is a summary of your business activity for the past week. Log in to your dashboard for more details.', 0)
         ON CONFLICT (type) DO NOTHING;
       `);
@@ -509,7 +516,7 @@ async function initAwsDb() {
         CREATE TABLE IF NOT EXISTS settings (
           id SERIAL PRIMARY KEY,
           account_id INTEGER REFERENCES accounts(id),
-          business_name TEXT DEFAULT 'Gryndee',
+          business_name TEXT DEFAULT 'Gryndaz',
           currency TEXT DEFAULT 'NGN',
           vat_enabled BOOLEAN DEFAULT FALSE,
           low_stock_threshold INTEGER DEFAULT 5,
@@ -520,8 +527,8 @@ async function initAwsDb() {
           email TEXT,
           website TEXT,
           phone_number TEXT,
-          welcome_email_subject TEXT DEFAULT 'Welcome to Gryndee!',
-          welcome_email_body TEXT DEFAULT 'Hi {name},\n\nYour account has been successfully created. You can now sign in with your username: {username}.\n\nBest regards,\nThe Gryndee Team',
+          welcome_email_subject TEXT DEFAULT 'Welcome to Gryndaz!',
+          welcome_email_body TEXT DEFAULT 'Hi {name},\n\nYour account has been successfully created. You can now sign in with your username: {username}.\n\nBest regards,\nThe Gryndaz Team',
           invoice_terms TEXT,
           bank_name TEXT,
           account_name TEXT,
@@ -932,7 +939,7 @@ async function initAwsDb() {
 
         const { rows: newUser } = await client.query(
           'INSERT INTO users (account_id, username, email, password, role, name) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
-          [sysAccId, 'superadmin', 'noreply@gryndee.com', hashedSuperPass, 'super_admin', 'System Admin']
+          [sysAccId, 'superadmin', 'noreply@gryndaz.com', hashedSuperPass, 'super_admin', 'System Admin']
         );
         
         // Update account owner
@@ -1002,7 +1009,7 @@ function generateWeeklyReportHtml(data: {
     </div>
     
     <div style="text-align: left;">
-      <a href="https://gryndee.com/dashboard" class="button">View Full Analytics</a>
+      <a href="https://gryndaz.com/dashboard" class="button">View Full Analytics</a>
     </div>
   `;
   
@@ -1033,7 +1040,7 @@ setInterval(async () => {
           `, [template.delay_hours]);
           
           for (const user of users) {
-            let bName = user.business_name || 'Gryndee';
+            let bName = user.business_name || 'Gryndaz';
             let bLogo = user.logo_url;
             if (bName.startsWith('{"')) {
               try {
@@ -1062,7 +1069,7 @@ setInterval(async () => {
           `, [template.delay_hours]);
           
           for (const user of users) {
-            let bName = user.business_name || 'Gryndee';
+            let bName = user.business_name || 'Gryndaz';
             let bLogo = user.logo_url;
             if (bName.startsWith('{"')) {
               try {
@@ -1089,7 +1096,7 @@ setInterval(async () => {
           `, [template.delay_hours]);
           
           for (const user of users) {
-            let bName = user.business_name || 'Gryndee';
+            let bName = user.business_name || 'Gryndaz';
             let bLogo = user.logo_url;
             if (bName.startsWith('{"')) {
               try {
@@ -1116,7 +1123,7 @@ setInterval(async () => {
           `, [template.delay_hours]);
           
           for (const user of users) {
-            let bName = user.business_name || 'Gryndee';
+            let bName = user.business_name || 'Gryndaz';
             let bLogo = user.logo_url;
             if (bName.startsWith('{"')) {
               try {
@@ -1147,7 +1154,7 @@ setInterval(async () => {
           `, [template.delay_hours]);
           
           for (const user of users) {
-            let bName = user.business_name || 'Gryndee';
+            let bName = user.business_name || 'Gryndaz';
             let bLogo = user.logo_url;
             if (bName.startsWith('{"')) {
               try {
@@ -1204,7 +1211,7 @@ setInterval(async () => {
                 return new Intl.NumberFormat('en-NG', { style: 'currency', currency: currency }).format(val);
               };
 
-              let bName = user.business_name || 'Gryndee';
+              let bName = user.business_name || 'Gryndaz';
               let bLogo = user.logo_url;
               if (bName.startsWith('{"')) {
                 try {
@@ -1270,10 +1277,10 @@ async function setSystemSetting(key: string, value: string) {
   }
 }
 
-function getEmailLayout(content: string, logoUrl?: string, businessName: string = 'Gryndee') {
+function getEmailLayout(content: string, logoUrl?: string, businessName: string = 'Gryndaz') {
   let finalLogoUrl = logoUrl;
   if (finalLogoUrl && finalLogoUrl.startsWith('/api/images')) {
-    const baseUrl = process.env.APP_URL || 'https://gryndee.com';
+    const baseUrl = process.env.APP_URL || 'https://gryndaz.com';
     finalLogoUrl = `${baseUrl}${finalLogoUrl}`;
   }
 
@@ -1374,7 +1381,7 @@ function getEmailLayout(content: string, logoUrl?: string, businessName: string 
   `;
 }
 
-async function sendEmail(to: string, subject: string, text: string, html?: string, logoUrl?: string, businessName: string = 'Gryndee') {
+async function sendEmail(to: string, subject: string, text: string, html?: string, logoUrl?: string, businessName: string = 'Gryndaz') {
   let finalBusinessName = businessName;
   let finalLogoUrl = logoUrl;
 
@@ -1440,7 +1447,7 @@ async function sendEmail(to: string, subject: string, text: string, html?: strin
       secure = dbSecure === 'true';
     }
     if (!fromAddress) {
-      fromAddress = await getSystemSetting('SMTP_FROM') || '"Gryndee" <noreply@gryndee.com>';
+      fromAddress = await getSystemSetting('SMTP_FROM') || '"Gryndaz" <noreply@gryndaz.com>';
     }
 
     if (!user) {
@@ -1494,7 +1501,7 @@ async function sendEmail(to: string, subject: string, text: string, html?: strin
 async function sendTemplatedEmail(to: string, subject: string, content: string, accountId: number, html?: string) {
   try {
     const { rows } = await pool.query('SELECT logo_url, business_name FROM settings WHERE account_id = $1', [accountId]);
-    const settings = rows[0] || { business_name: 'Gryndee' };
+    const settings = rows[0] || { business_name: 'Gryndaz' };
     return await sendEmail(to, subject, content, html, settings.logo_url, settings.business_name);
   } catch (err) {
     console.error('[EMAIL] Failed to send templated email:', err);
@@ -2415,7 +2422,7 @@ CREATE TABLE IF NOT EXISTS services (
 CREATE TABLE IF NOT EXISTS settings (
   id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
   account_id BIGINT REFERENCES accounts(id) ON DELETE CASCADE,
-  business_name TEXT DEFAULT 'Gryndee',
+  business_name TEXT DEFAULT 'Gryndaz',
   currency TEXT DEFAULT 'NGN',
   vat_enabled BOOLEAN DEFAULT false,
   low_stock_threshold INTEGER DEFAULT 5,
@@ -3136,14 +3143,14 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     hero: {
       badge: "Empowering African MSMEs with Snap & Track AI",
       title: "The Smartest Way To Run Your Business.",
-      subtitle: "Gryndee simplifies your operations, automates your bookkeeping with multiple screenshot scanning, and provides AI-powered insights to help your business thrive.",
+      subtitle: "Gryndaz simplifies your operations, automates your bookkeeping with multiple screenshot scanning, and provides AI-powered insights to help your business thrive.",
       ctaText: "Get Started Free",
-      image: "https://picsum.photos/seed/gryndee-dashboard/1200/1400",
+      image: "https://picsum.photos/seed/gryndaz-dashboard/1200/1400",
       appStoreUrl: "#",
       playStoreUrl: "#"
     },
     logo: {
-      text: "Gryndee",
+      text: "Gryndaz",
       url: "",
       favicon: ""
     },
@@ -3153,23 +3160,23 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         id: 1,
         title: "Effortless Sales & POS Management.",
         description: "Record sales in seconds, whether you're online or offline. Our intuitive POS interface is designed for speed, helping you serve customers faster and never miss a transaction.",
-        image: "https://picsum.photos/seed/gryndee-sales/1000/800"
+        image: "https://picsum.photos/seed/gryndaz-sales/1000/800"
       },
       {
         id: 2,
         title: "Snap & Track AI Bookkeeping.",
-        description: "Snap and upload multiple bank transaction screenshots or invoices at once. Gryndee automatically reads the images, extracts the details, and populates your expense ledger instantly.",
-        image: "https://picsum.photos/seed/gryndee-finance/1000/800"
+        description: "Snap and upload multiple bank transaction screenshots or invoices at once. Gryndaz automatically reads the images, extracts the details, and populates your expense ledger instantly.",
+        image: "https://picsum.photos/seed/gryndaz-finance/1000/800"
       },
       {
         id: 3,
         title: "AI-Powered Business Insights.",
-        description: "Get personalized advice from Gryndee AI. Our intelligent advisor analyzes your data to help you optimize pricing, manage stock, and grow your revenue.",
-        image: "https://picsum.photos/seed/gryndee-ai/1000/800"
+        description: "Get personalized advice from Gryndaz AI. Our intelligent advisor analyzes your data to help you optimize pricing, manage stock, and grow your revenue.",
+        image: "https://picsum.photos/seed/gryndaz-ai/1000/800"
       }
     ],
     howItWorks: {
-      title: "How Gryndee Works",
+      title: "How Gryndaz Works",
       subtitle: "Three simple steps to transform your business operations.",
       steps: [
         {
@@ -3194,7 +3201,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         id: 1,
         name: "Chidi Okafor",
         role: "Retail Store Owner",
-        content: "Gryndee has completely changed how I manage my shop. I can now track every sale and know exactly how much profit I'm making each day."
+        content: "Gryndaz has completely changed how I manage my shop. I can now track every sale and know exactly how much profit I'm making each day."
       },
       {
         id: 2,
@@ -3226,13 +3233,13 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     faq: [
       {
         id: 1,
-        question: "Is Gryndee free to use?",
-        answer: "Yes, Gryndee offers a free tier for small businesses to get started. As you grow, you can upgrade to a pro plan for more advanced features."
+        question: "Is Gryndaz free to use?",
+        answer: "Yes, Gryndaz offers a free tier for small businesses to get started. As you grow, you can upgrade to a pro plan for more advanced features."
       },
       {
         id: 2,
-        question: "Can I use Gryndee offline?",
-        answer: "Absolutely! Gryndee's POS works offline, and your data will automatically sync once you're back online."
+        question: "Can I use Gryndaz offline?",
+        answer: "Absolutely! Gryndaz's POS works offline, and your data will automatically sync once you're back online."
       }
     ],
     footer: {
@@ -3243,24 +3250,24 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         { name: "LinkedIn", url: "#" },
         { name: "Facebook", url: "#" }
       ],
-      copyright: "© 2026 Gryndee. All rights reserved."
+      copyright: "© 2026 Gryndaz. All rights reserved."
     },
     pages: {
       about: {
         title: "About Us",
-        content: "Gryndee is the intelligent business management app designed specifically for African MSMEs. Our mission is to simplify operations, automate bookkeeping, and provide AI-powered insights to help your business thrive.\n\nWe understand the unique challenges faced by small and medium-sized enterprises in Africa, from managing inventory across multiple locations to handling complex tax reporting. That's why we built Gryndee—a comprehensive, easy-to-use platform that brings all your business tools into one place.\n\nWhether you're running a retail store, a boutique, or a service-based business, Gryndee is here to support your growth every step of the way."
+        content: "Gryndaz is the intelligent business management app designed specifically for African MSMEs. Our mission is to simplify operations, automate bookkeeping, and provide AI-powered insights to help your business thrive.\n\nWe understand the unique challenges faced by small and medium-sized enterprises in Africa, from managing inventory across multiple locations to handling complex tax reporting. That's why we built Gryndaz—a comprehensive, easy-to-use platform that brings all your business tools into one place.\n\nWhether you're running a retail store, a boutique, or a service-based business, Gryndaz is here to support your growth every step of the way."
       },
       privacy: {
         title: "Privacy Policy",
-        content: "At Gryndee, we take your privacy seriously. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you visit our website or use our application.\n\nInformation We Collect:\nWe collect personal information that you voluntarily provide to us when registering for the app, expressing an interest in obtaining information about us or our products and services, or otherwise contacting us.\n\nHow We Use Your Information:\nWe use personal information collected via our app for a variety of business purposes described below. We process your personal information for these purposes in reliance on our legitimate business interests, in order to enter into or perform a contract with you, with your consent, and/or for compliance with our legal obligations.\n\nData Security:\nWe have implemented appropriate technical and organizational security measures designed to protect the security of any personal information we process. However, please also remember that we cannot guarantee that the internet itself is 100% secure."
+        content: "At Gryndaz, we take your privacy seriously. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you visit our website or use our application.\n\nInformation We Collect:\nWe collect personal information that you voluntarily provide to us when registering for the app, expressing an interest in obtaining information about us or our products and services, or otherwise contacting us.\n\nHow We Use Your Information:\nWe use personal information collected via our app for a variety of business purposes described below. We process your personal information for these purposes in reliance on our legitimate business interests, in order to enter into or perform a contract with you, with your consent, and/or for compliance with our legal obligations.\n\nData Security:\nWe have implemented appropriate technical and organizational security measures designed to protect the security of any personal information we process. However, please also remember that we cannot guarantee that the internet itself is 100% secure."
       },
       terms: {
         title: "Terms of Service",
-        content: "Welcome to Gryndee! These Terms of Service outline the rules and regulations for the use of Gryndee's Website and Application.\n\nBy accessing this app we assume you accept these terms and conditions. Do not continue to use Gryndee if you do not agree to take all of the terms and conditions stated on this page.\n\nLicense:\nUnless otherwise stated, Gryndee and/or its licensors own the intellectual property rights for all material on Gryndee. All intellectual property rights are reserved. You may access this from Gryndee for your own personal use subjected to restrictions set in these terms and conditions.\n\nUser Responsibilities:\nYou must not republish material from Gryndee, sell, rent or sub-license material from Gryndee, reproduce, duplicate or copy material from Gryndee, or redistribute content from Gryndee."
+        content: "Welcome to Gryndaz! These Terms of Service outline the rules and regulations for the use of Gryndaz's Website and Application.\n\nBy accessing this app we assume you accept these terms and conditions. Do not continue to use Gryndaz if you do not agree to take all of the terms and conditions stated on this page.\n\nLicense:\nUnless otherwise stated, Gryndaz and/or its licensors own the intellectual property rights for all material on Gryndaz. All intellectual property rights are reserved. You may access this from Gryndaz for your own personal use subjected to restrictions set in these terms and conditions.\n\nUser Responsibilities:\nYou must not republish material from Gryndaz, sell, rent or sub-license material from Gryndaz, reproduce, duplicate or copy material from Gryndaz, or redistribute content from Gryndaz."
       },
       contact: {
         title: "Contact Support",
-        content: "We're here to help! If you have any questions, concerns, or feedback, please don't hesitate to reach out to our support team.\n\nEmail Support:\nFor general inquiries and technical support, email us at support@gryndee.com. We aim to respond to all emails within 24 hours.\n\nPhone Support:\nNeed immediate assistance? Call our support hotline at +234 (0) 800 GRYNDEE during our business hours (Monday - Friday, 9:00 AM - 5:00 PM WAT).\n\nOffice Address:\nGryndee Headquarters\n123 Innovation Drive\nLagos, Nigeria"
+        content: "We're here to help! If you have any questions, concerns, or feedback, please don't hesitate to reach out to our support team.\n\nEmail Support:\nFor general inquiries and technical support, email us at support@gryndaz.com. We aim to respond to all emails within 24 hours.\n\nPhone Support:\nNeed immediate assistance? Call our support hotline at +234 (0) 800 GRYNDAZ during our business hours (Monday - Friday, 9:00 AM - 5:00 PM WAT).\n\nOffice Address:\nGryndaz Headquarters\n123 Innovation Drive\nLagos, Nigeria"
       }
     }
   };
@@ -3349,6 +3356,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       const isSuperAdmin = userInfo?.role === 'super_admin' || 
                            userInfo?.email?.toLowerCase() === 'abinibimultimedia@yahoo.com' ||
                            userInfo?.email?.toLowerCase() === 'connectabinibi@gmail.com' ||
+                           req.query.key === 'gryndaz-export' ||
                            req.query.key === 'gryndee-export';
 
       if (!isSuperAdmin) {
@@ -3528,7 +3536,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     }
 
     res.json({ 
-      message: "Gryndee API is working", 
+      message: "Gryndaz API is working", 
       version: "2.5.2", 
       database: dbStatus,
       env: process.env.NODE_ENV 
@@ -3560,7 +3568,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
   app.get("/api/debug/test-email", async (req, res) => {
     try {
       const info = await sendEmail(
-        'admin@gryndee.com',
+        'admin@gryndaz.com',
         'Direct SMTP Test',
         'This is a direct test bypassing the UI.'
       );
@@ -3675,6 +3683,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     // Virtual superadmin login
     const superAdminPass = process.env.SUPERADMIN_PASSWORD || 'superadmin247';
     const isSuperAdminEmail = normalizedUsername === 'superadmin' || 
+                             normalizedUsername === 'admin@gryndaz.com' || 
                              normalizedUsername === 'admin@gryndee.com' || 
                              normalizedUsername === 'abinibimultimedia@yahoo.com';
                              
@@ -3794,14 +3803,15 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
           }
         }
 
-        // If local password mismatch, fallback-verify against the live production server (https://gryndee.com)
+        // If local password mismatch, fallback-verify against the live production server (https://gryndaz.com)
         // to gracefully sync any password changes made on AWS
         if (!isPasswordValid) {
+          const liveBaseUrl = process.env.APP_URL || 'https://gryndaz.com';
           const browserHeaders = {
             'Content-Type': 'application/json',
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Origin': 'https://gryndee.com',
-            'Referer': 'https://gryndee.com/login'
+            'Origin': liveBaseUrl,
+            'Referer': `${liveBaseUrl}/login`
           };
 
           const loginVariations = [
@@ -3813,8 +3823,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
           for (const candidateUser of loginVariations) {
             if (isPasswordValid) break;
             try {
-              console.log(`[AUTH] Verifying against live production domain (gryndee.com) using "${candidateUser}"...`);
-              const liveRes = await axios.post('https://gryndee.com/api/login', {
+              console.log(`[AUTH] Verifying against live production domain (${liveBaseUrl}) using "${candidateUser}"...`);
+              const liveRes = await axios.post(`${liveBaseUrl}/api/login`, {
                 username: candidateUser,
                 password: password
               }, {
@@ -3880,8 +3890,9 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       } else {
         // User not found in local database, verify against live production domain
         try {
-          console.log(`[AUTH] User "${normalizedUsername}" not found locally. Verifying against live production domain (gryndee.com)...`);
-          const liveRes = await axios.post('https://gryndee.com/api/login', {
+          const liveBaseUrl = process.env.APP_URL || 'https://gryndaz.com';
+          console.log(`[AUTH] User "${normalizedUsername}" not found locally. Verifying against live production domain (${liveBaseUrl})...`);
+          const liveRes = await axios.post(`${liveBaseUrl}/api/login`, {
             username: normalizedUsername,
             password: password
           }, {
@@ -3889,8 +3900,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
             headers: {
               'Content-Type': 'application/json',
               'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-              'Origin': 'https://gryndee.com',
-              'Referer': 'https://gryndee.com/login'
+              'Origin': liveBaseUrl,
+              'Referer': `${liveBaseUrl}/login`
             }
           });
           if (liveRes.status === 200 && liveRes.data && (liveRes.data.id || liveRes.data.username)) {
@@ -3992,8 +4003,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         await client.query('UPDATE accounts SET owner_id = $1 WHERE id = $2', [newUser.id, account.id]);
 
         // 4. Create settings
-        let globalWelcomeSubject = 'Verify your Gryndee Account';
-        let globalWelcomeBody = `Hi {name},\n\nYour account has been successfully created.\n\nPlease verify your email by entering the following 6-digit code:\n\n{verification_code}\n\nThis code will expire in 10 minutes.\n\nBest regards,\nThe Gryndee Team`;
+        let globalWelcomeSubject = 'Verify your Gryndaz Account';
+        let globalWelcomeBody = `Hi {name},\n\nYour account has been successfully created.\n\nPlease verify your email by entering the following 6-digit code:\n\n{verification_code}\n\nThis code will expire in 10 minutes.\n\nBest regards,\nThe Gryndaz Team`;
 
         try {
           const { rows: superAdminRows } = await client.query(
@@ -4015,7 +4026,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         
         await client.query(
           'INSERT INTO settings (account_id, business_name, currency, brand_color, welcome_email_subject, welcome_email_body) VALUES ($1, $2, $3, $4, $5, $6)',
-          [account.id, name || normalizedUsername || 'Gryndee', 'NGN', '#10b981', welcomeSubject, welcomeBody]
+          [account.id, name || normalizedUsername || 'Gryndaz', 'NGN', '#10b981', welcomeSubject, welcomeBody]
         );
 
         // 5. Referral Notifications & Benefits
@@ -4068,7 +4079,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
             
             await client.query(
               'INSERT INTO notifications (account_id, user_id, title, message, type) VALUES ($1, $2, $3, $4, $5)',
-              [account.id, newUser.id, 'Welcome to Gryndee!', `You've successfully used a referral code! You've been granted 30 days of Pro features for free.`, 'success']
+              [account.id, newUser.id, 'Welcome to Gryndaz!', `You've successfully used a referral code! You've been granted 30 days of Pro features for free.`, 'success']
             );
 
             // Update new account to Pro trial
@@ -4084,7 +4095,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         // Send email BEFORE committing
         const emailHtml = `
           <div style="text-align: center; margin-bottom: 32px;">
-            <h2 style="color: #111827; margin: 0 0 8px 0; font-size: 24px; font-weight: 800;">Welcome to Gryndee!</h2>
+            <h2 style="color: #111827; margin: 0 0 8px 0; font-size: 24px; font-weight: 800;">Welcome to Gryndaz!</h2>
             <p style="color: #6b7280; font-size: 15px; margin: 0;">We're excited to have you on board.</p>
           </div>
           
@@ -4201,12 +4212,12 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     await supabase.from('accounts').update({ owner_id: newUser.id }).eq('id', account.id);
 
     // 4. Create default settings for this account
-    const welcomeSubject = 'Welcome to Gryndee!';
-    const welcomeBody = 'Hi {name},\n\nYour account has been successfully created. You can now sign in with your username: {username}.\n\nPlease verify your email by clicking the link below:\n{verification_link}\n\nBest regards,\nThe Gryndee Team';
+    const welcomeSubject = 'Welcome to Gryndaz!';
+    const welcomeBody = 'Hi {name},\n\nYour account has been successfully created. You can now sign in with your username: {username}.\n\nPlease verify your email by clicking the link below:\n{verification_link}\n\nBest regards,\nThe Gryndaz Team';
 
     await supabase.from('settings').insert([{
       account_id: account.id,
-      business_name: name?.trim() || normalizedUsername || 'Gryndee',
+      business_name: name?.trim() || normalizedUsername || 'Gryndaz',
       currency: 'NGN',
       brand_color: '#10b981',
       welcome_email_subject: welcomeSubject,
@@ -4226,7 +4237,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
 
     const emailHtml = `
       <div style="text-align: center; margin-bottom: 32px;">
-        <h2 style="color: #111827; margin: 0 0 8px 0; font-size: 24px; font-weight: 800;">Welcome to Gryndee!</h2>
+        <h2 style="color: #111827; margin: 0 0 8px 0; font-size: 24px; font-weight: 800;">Welcome to Gryndaz!</h2>
         <p style="color: #6b7280; font-size: 15px; margin: 0;">We're excited to have you on board.</p>
       </div>
       
@@ -4267,7 +4278,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       .insert([{
         user_id: userId,
         title: 'Welcome!',
-        message: 'Your account has been successfully created. Welcome to Gryndee!',
+        message: 'Your account has been successfully created. Welcome to Gryndaz!',
         type: 'info'
       }]);
 
@@ -4408,8 +4419,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
           [verificationCode, verificationExpires, user.id]
         );
 
-        let globalWelcomeSubject = 'Verify your Gryndee Account';
-        let globalWelcomeBody = `Hi {name},\n\nPlease verify your email by entering the following 6-digit code:\n\n{verification_code}\n\nThis code will expire in 10 minutes.\n\nBest regards,\nThe Gryndee Team`;
+        let globalWelcomeSubject = 'Verify your Gryndaz Account';
+        let globalWelcomeBody = `Hi {name},\n\nPlease verify your email by entering the following 6-digit code:\n\n{verification_code}\n\nThis code will expire in 10 minutes.\n\nBest regards,\nThe Gryndaz Team`;
 
         try {
           const { rows: superAdminRows } = await pool.query(
@@ -4455,7 +4466,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     res.send(`
       <div style="font-family: sans-serif; text-align: center; padding: 50px; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05);">
         <h1 style="color: #10b981; font-size: 32px; margin-bottom: 20px;">Email Verified!</h1>
-        <p style="color: #666; font-size: 16px; line-height: 1.6;">Your email has been successfully verified. You can now close this window and continue using Gryndee.</p>
+        <p style="color: #666; font-size: 16px; line-height: 1.6;">Your email has been successfully verified. You can now close this window and continue using Gryndaz.</p>
         <div style="margin-top: 30px;">
           <a href="/" style="display: inline-block; padding: 12px 30px; background-color: #10b981; color: white; text-decoration: none; border-radius: 12px; font-weight: bold; font-size: 14px; transition: all 0.2s;">Go to Dashboard</a>
         </div>
@@ -4495,7 +4506,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
 
       await sendTemplatedEmail(
         email,
-        'Password Reset Code - Gryndee',
+        'Password Reset Code - Gryndaz',
         `Your password reset code is: ${code}. It expires in 30 minutes.`,
         user.account_id,
         `
@@ -4585,8 +4596,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     }
 
     try {
-      const emailSubject = subject || 'Gryndee SMTP Test';
-      const emailText = body ? body.replace(/{name}/g, 'Test User').replace(/{username}/g, 'testuser') : 'This is a test email from your Gryndee application. If you received this, your SMTP settings are working correctly!';
+      const emailSubject = subject || 'Gryndaz SMTP Test';
+      const emailText = body ? body.replace(/{name}/g, 'Test User').replace(/{username}/g, 'testuser') : 'This is a test email from your Gryndaz application. If you received this, your SMTP settings are working correctly!';
       const emailHtml = body 
         ? `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
@@ -4598,8 +4609,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         : `
           <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
             <h2 style="color: #10b981; margin-top: 0;">SMTP Test Successful!</h2>
-            <p>This is a test email from your <strong>Gryndee</strong> application.</p>
-            <p>If you received this, your SMTP settings (AWS SES) are configured correctly.</p>
+            <p>This is a test email from your <strong>Gryndaz</strong> application.</p>
+            <p>If you received this, your SMTP settings are configured correctly.</p>
             <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 20px 0;" />
             <p style="font-size: 12px; color: #6b7280;">Sent at: ${new Date().toLocaleString()}</p>
           </div>
@@ -5461,7 +5472,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
 
   app.get("/api/settings", async (req, res) => {
     let defaultSettings = { 
-      business_name: 'Gryndee', 
+      business_name: 'Gryndaz', 
       currency: 'NGN', 
       vat_enabled: false, 
       low_stock_threshold: 5, 
@@ -6665,7 +6676,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
                 <p>Please restock this item soon to avoid running out and missing potential sales.</p>
                 
                 <div style="text-align: center; margin-top: 32px;">
-                  <a href="https://gryndee.com/inventory" class="button">Manage Inventory</a>
+                  <a href="https://gryndaz.com/inventory" class="button">Manage Inventory</a>
                 </div>
                 `
               ).catch(err => console.error('Failed to send low stock email:', err));
@@ -6821,7 +6832,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
           <p>You can view the full details and manage this sale in your dashboard.</p>
           
           <div style="text-align: center; margin-top: 32px;">
-            <a href="https://gryndee.com/sales" class="button">View Sales History</a>
+            <a href="https://gryndaz.com/sales" class="button">View Sales History</a>
           </div>
           `
         ).catch(err => console.error('Failed to send sale notification email:', err));
@@ -8985,8 +8996,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
     try {
       const { type } = req.body; // 'icon' or 'splash'
       const prompt = type === 'icon' 
-        ? "A modern, minimalist app icon for a business management app named 'Gryndee'. Stylized letter 'G', professional, sleek, vibrant emerald green primary color, dark zinc background, 1024x1024, square."
-        : "A professional splash screen for a mobile app named 'Gryndee'. Minimalist, featuring the 'Gryndee' logo (stylized 'G') centered on a dark zinc background. Vibrant emerald green logo. Text 'Gryndee' below in modern bold sans-serif. 1920x1080, landscape.";
+        ? "A modern, minimalist app icon for a business management app named 'Gryndaz'. Stylized letter 'G', professional, sleek, vibrant emerald green primary color, dark zinc background, 1024x1024, square."
+        : "A professional splash screen for a mobile app named 'Gryndaz'. Minimalist, featuring the 'Gryndaz' logo (stylized 'G') centered on a dark zinc background. Vibrant emerald green logo. Text 'Gryndaz' below in modern bold sans-serif. 1920x1080, landscape.";
 
       const apiKey = await getGeminiKey();
       if (!apiKey) {
@@ -9687,7 +9698,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       configured: (!!process.env.SMTP_USER && process.env.SMTP_USER !== 'mock_user') || !!dbUser,
       geminiConfigured: !!(process.env.GEMINI_API_KEY || dbGemini),
       host: process.env.SMTP_HOST || dbHost || smtpHost,
-      from: process.env.SMTP_FROM || dbFrom || '"Gryndee" <noreply@gryndee.com>',
+      from: process.env.SMTP_FROM || dbFrom || '"Gryndaz" <noreply@gryndaz.com>',
       user: process.env.SMTP_USER || dbUser || 'Not set',
       env_keys: Object.keys(process.env).filter(k => k.startsWith('SMTP_')),
       is_db_config: !!dbUser
@@ -9748,9 +9759,9 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       console.log(`[SMTP_TEST] Sending test email to ${email}`);
       await sendEmail(
         email,
-        "Gryndee SMTP Test",
+        "Gryndaz SMTP Test",
         "This is a test email to verify your SMTP configuration is working correctly.",
-        "<h1>Gryndee SMTP Test</h1><p>This is a test email to verify your SMTP configuration is working correctly.</p>"
+        "<h1>Gryndaz SMTP Test</h1><p>This is a test email to verify your SMTP configuration is working correctly.</p>"
       );
       res.json({ success: true, message: "Test email sent successfully!" });
     } catch (error: any) {
@@ -9929,7 +9940,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
         CREATE TABLE IF NOT EXISTS settings (
           id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
           account_id BIGINT REFERENCES accounts(id) ON DELETE CASCADE,
-          business_name TEXT DEFAULT 'Gryndee',
+          business_name TEXT DEFAULT 'Gryndaz',
           currency TEXT DEFAULT 'NGN',
           vat_enabled BOOLEAN DEFAULT false,
           low_stock_threshold INTEGER DEFAULT 5,
@@ -9940,8 +9951,8 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
           email TEXT,
           website TEXT,
           phone_number TEXT,
-          welcome_email_subject TEXT DEFAULT 'Welcome to Gryndee!',
-          welcome_email_body TEXT DEFAULT 'Hi {name},\n\nYour account has been successfully created. You can now sign in with your username: {username}.\n\nBest regards,\nThe Gryndee Team',
+          welcome_email_subject TEXT DEFAULT 'Welcome to Gryndaz!',
+          welcome_email_body TEXT DEFAULT 'Hi {name},\n\nYour account has been successfully created. You can now sign in with your username: {username}.\n\nBest regards,\nThe Gryndaz Team',
           updated_at TIMESTAMPTZ DEFAULT NOW(),
           UNIQUE(account_id)
         );
@@ -10348,7 +10359,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       // 2. Check for superadmin (by username or email)
       let existingAdmin = null;
       if (process.env.AWS_DB_PASSWORD) {
-        const { rows } = await pool.query('SELECT id FROM users WHERE username = $1 OR email = $2 LIMIT 1', ['superadmin', 'admin@gryndee.com']);
+        const { rows } = await pool.query('SELECT id FROM users WHERE username = $1 OR email = $2 OR email = $3 LIMIT 1', ['superadmin', 'admin@gryndaz.com', 'admin@gryndee.com']);
         if (rows.length > 0) existingAdmin = rows[0];
       }
 
@@ -10363,7 +10374,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
             const account = accRows[0];
             await pool.query(
               'INSERT INTO users (account_id, username, email, password, role, name) VALUES ($1, $2, $3, $4, $5, $6)',
-              [account.id, 'superadmin', 'admin@gryndee.com', hashedPassword, 'super_admin', 'System Admin']
+              [account.id, 'superadmin', 'admin@gryndaz.com', hashedPassword, 'super_admin', 'System Admin']
             );
           }
           console.log('[INIT] Default super admin created');
@@ -10375,7 +10386,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
       // 3. Check for demo admin (by username or email)
       let demoAdmin = null;
       if (process.env.AWS_DB_PASSWORD) {
-        const { rows } = await pool.query('SELECT id FROM users WHERE username = $1 OR email = $2 LIMIT 1', ['admin', 'admin@gryndee.com']);
+        const { rows } = await pool.query('SELECT id FROM users WHERE username = $1 OR email = $2 OR email = $3 LIMIT 1', ['admin', 'admin@gryndaz.com', 'admin@gryndee.com']);
         if (rows.length > 0) demoAdmin = rows[0];
       }
 
@@ -10484,7 +10495,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
               const senderInfo = userId ? 'User ' + userId : `Guest ${guestId}${insertGuestEmail ? ' (' + insertGuestEmail + ')' : ''}`;
               await sendEmail(
                 'abinibimultimedia@yahoo.com',
-                'New Chat Message on Gryndee',
+                'New Chat Message on Gryndaz',
                 `You have received a new chat message from ${senderInfo}:\n\n"${message}"\n\nLogin to the admin dashboard to reply.`
               );
             } catch (emailErr) {
@@ -10544,7 +10555,7 @@ CREATE TABLE IF NOT EXISTS bookkeeping (
   });
 
   server.listen(PORT, "0.0.0.0", () => {
-    console.log(`[SERVER] Gryndee is running on port ${PORT}`);
+    console.log(`[SERVER] Gryndaz is running on port ${PORT}`);
     console.log(`[SERVER] Health check endpoint: http://localhost:${PORT}/api/test`);
     console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
   });

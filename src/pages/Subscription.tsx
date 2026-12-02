@@ -40,7 +40,7 @@ export default function Subscription() {
     { icon: FileText, label: 'Unlimited Invoices', pro: true, regular: '5 Invoices/mo' },
     { icon: Sparkles, label: 'AI Logo Generator', pro: true, regular: false },
     { icon: Zap, label: 'Advanced AI Advisor', pro: true, regular: 'Standard AI' },
-    { icon: ShieldCheck, label: 'Custom Branding', pro: true, regular: 'Gryndee Branding' },
+    { icon: ShieldCheck, label: 'Custom Branding', pro: true, regular: 'Gryndaz Branding' },
     { icon: Users, label: 'Multi-user Support', pro: true, regular: 'Single User' },
     { icon: MessageCircle, label: 'Priority WhatsApp Support', pro: true, regular: false },
     { icon: Gift, label: 'Free Business Tax Consultation', pro: true, regular: false },
@@ -107,7 +107,7 @@ export default function Subscription() {
         >
           {isPro ? <ShieldCheck className="w-4 h-4" /> : <Crown className="w-4 h-4" />}
           <span className="label-text font-bold uppercase tracking-widest text-[10px]">
-            {isPro ? 'Active Pro Subscription' : 'Gryndee Pro'}
+            {isPro ? 'Active Pro Subscription' : 'Gryndaz Pro'}
           </span>
         </motion.div>
         <h1 className="h1">
@@ -120,7 +120,7 @@ export default function Subscription() {
         <p className="body-text max-w-xl mx-auto">
           {isPro 
             ? "You have full access to all Pro features. Manage your subscription or explore your tools below."
-            : "Unlock the full power of Gryndee and take your business to the next level with our Pro tools."
+            : "Unlock the full power of Gryndaz and take your business to the next level with our Pro tools."
           }
         </p>
       </div>
@@ -316,7 +316,7 @@ export default function Subscription() {
                       autoFocus
                       value={promoCode}
                       onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                      placeholder="E.G. GRYNDEE30"
+                      placeholder="E.G. GRYNDAZ30"
                       className="w-full bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-2xl px-6 py-4 text-lg font-bold tracking-widest text-center focus:outline-none focus:ring-2 focus:ring-brand/50 transition-all uppercase"
                     />
                   </div>

@@ -9,12 +9,13 @@ interface OfflineRequest {
   description: string;
 }
 
-const QUEUE_KEY = 'gryndee_offline_queue';
+const QUEUE_KEY = 'gryndaz_offline_queue';
+const LEGACY_QUEUE_KEY = 'gryndee_offline_queue';
 
 export const offlineQueue = {
   get: (): OfflineRequest[] => {
     try {
-      const saved = localStorage.getItem(QUEUE_KEY);
+      const saved = localStorage.getItem(QUEUE_KEY) || localStorage.getItem(LEGACY_QUEUE_KEY);
       return saved ? JSON.parse(saved) : [];
     } catch (e) {
       return [];

@@ -869,7 +869,7 @@ export default function SuperAdmin() {
             <span className="text-[10px] font-bold text-brand uppercase tracking-[0.2em]">System Administration</span>
           </div>
           <h1 className="h1">Global Overview</h1>
-          <p className="text-zinc-500 dark:text-zinc-400 font-medium">Monitoring Gryndee system-wide performance</p>
+          <p className="text-zinc-500 dark:text-zinc-400 font-medium">Monitoring Gryndaz system-wide performance</p>
         </div>
         
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -2290,7 +2290,7 @@ export default function SuperAdmin() {
                     type="text"
                     value={smtpConfig.from}
                     onChange={(e) => setSmtpConfig({...smtpConfig, from: e.target.value})}
-                    placeholder='"Gryndee" <noreply@gryndee.com>'
+                    placeholder='"Gryndaz" <noreply@gryndaz.com>'
                   />
                 </div>
 

@@ -52,7 +52,7 @@ export default function PublicPage() {
                 <div className="w-10 h-10 bg-zinc-100 rounded-xl flex items-center justify-center text-zinc-400 shadow-inner group-hover:scale-105 transition-transform">
                   <div className="w-5 h-5 rounded-md bg-zinc-200" />
                 </div>
-                <span className="text-xl font-display font-semibold tracking-tight">{config?.logo?.text || 'Gryndee'}</span>
+                <span className="text-xl font-display font-semibold tracking-tight">{config?.logo?.text || 'Gryndaz'}</span>
               </>
             )}
           </Link>

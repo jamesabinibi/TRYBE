@@ -42,7 +42,7 @@ export default function CashFlowRunway({ hideHeader = false }: { hideHeader?: bo
       const totalSales = salesData.reduce((acc: number, s: any) => acc + Number(s.total_amount), 0);
       const totalExpenses = expensesData.reduce((acc: number, e: any) => acc + Number(e.amount), 0);
       
-      const savedCash = localStorage.getItem('gryndee_cash_on_hand');
+      const savedCash = localStorage.getItem('gryndaz_cash_on_hand') || localStorage.getItem('gryndee_cash_on_hand');
       if (savedCash) {
         setCashOnHand(Number(savedCash));
         setTempCash(savedCash);
@@ -65,7 +65,7 @@ export default function CashFlowRunway({ hideHeader = false }: { hideHeader?: bo
   const handleSaveCash = () => {
     const val = Number(tempCash);
     setCashOnHand(val);
-    localStorage.setItem('gryndee_cash_on_hand', val.toString());
+    localStorage.setItem('gryndaz_cash_on_hand', val.toString());
     setIsEditingCash(false);
   };
 

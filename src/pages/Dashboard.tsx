@@ -196,7 +196,7 @@ export default function Dashboard() {
   );
 
   const isSetupComplete = globalSettings?.business_name && 
-                         globalSettings?.business_name !== 'Gryndee' && 
+                         globalSettings?.business_name !== 'Gryndaz' && 
                          globalSettings?.logo_url && 
                          globalSettings?.phone_number;
   
@@ -221,11 +221,11 @@ export default function Dashboard() {
                   <div>
                     <h3 className="h3">Complete Your Business Setup</h3>
                     <p className="body-text opacity-70 mt-1">
-                      To get the most out of Gryndee, please finish setting up your business profile.
+                      To get the most out of Gryndaz, please finish setting up your business profile.
                     </p>
                     <div className="flex flex-wrap gap-4 mt-4">
                       <div className="flex items-center gap-2">
-                        {globalSettings?.business_name && globalSettings?.business_name !== 'Gryndee' ? (
+                        {globalSettings?.business_name && globalSettings?.business_name !== 'Gryndaz' ? (
                           <CheckCircle2 className="w-4 h-4 text-brand" />
                         ) : (
                           <div className="w-4 h-4 rounded-full border-2 border-zinc-200 dark:border-zinc-800" />
@@ -332,7 +332,7 @@ export default function Dashboard() {
         <div className="relative z-10 flex items-center gap-3 p-1.5 bg-white dark:bg-zinc-800 rounded-2xl border border-zinc-200 dark:border-zinc-700 shadow-sm shrink-0 self-start md:self-auto w-full md:w-auto mt-2 md:mt-0 justify-between md:justify-start">
           <div className="px-3 py-1">
             <span className="text-[9px] font-bold uppercase tracking-widest text-zinc-400 block mb-0.5">Your Code</span>
-            <span className="text-lg font-display font-bold text-zinc-900 dark:text-white tracking-tight leading-none">{user?.referral_code || 'GRYNDEE'}</span>
+            <span className="text-lg font-display font-bold text-zinc-900 dark:text-white tracking-tight leading-none">{user?.referral_code || 'GRYNDAZ'}</span>
           </div>
           <button 
             onClick={() => {

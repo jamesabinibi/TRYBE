@@ -362,7 +362,7 @@ export default function Landing() {
                   ))}
                 </div>
                 <div className="text-sm font-medium text-zinc-400">
-                  <span className="text-white font-bold">15,000+</span> businesses growing with Gryndee
+                  <span className="text-white font-bold">15,000+</span> businesses growing with Gryndaz
                 </div>
               </motion.div>
             </div>
@@ -377,7 +377,7 @@ export default function Landing() {
                 <div className="absolute inset-0 bg-gradient-to-tr from-brand/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000" />
                 <img 
                   src={config.hero.image} 
-                  alt="Gryndee Dashboard" 
+                  alt="Gryndaz Dashboard" 
                   className="rounded-[2.5rem] w-full shadow-sm transform group-hover:scale-[1.01] transition-transform duration-1000 ease-out border border-zinc-900/60"
                   referrerPolicy="no-referrer"
                 />
@@ -580,7 +580,7 @@ export default function Landing() {
                   </div>
                   <div className="space-y-4">
                     <h4 className="text-4xl font-display font-bold text-white tracking-tight">Automated Bookkeeping</h4>
-                    <p className="text-zinc-400 text-lg font-medium leading-relaxed">Let Gryndee handle the numbers. Automated tracking of income, expenses, and taxes so you can focus on growth.</p>
+                    <p className="text-zinc-400 text-lg font-medium leading-relaxed">Let Gryndaz handle the numbers. Automated tracking of income, expenses, and taxes so you can focus on growth.</p>
                   </div>
                   <div className="flex items-center gap-4 pt-2">
                     <div className="px-6 py-3 bg-zinc-900 border border-zinc-800 rounded-2xl text-xs font-bold text-zinc-300 font-mono">Tax Reports</div>
@@ -644,7 +644,7 @@ export default function Landing() {
               The Brain <br /> Behind Your <br /> Business.
             </h2>
             <p className="text-zinc-400 text-lg md:text-xl font-medium leading-relaxed max-w-xl">
-              Gryndee isn't just a ledger; it's an intelligent partner. 
+              Gryndaz isn't just a ledger; it's an intelligent partner. 
               Our AI Advisor analyzes your data to predict stockouts, suggest pricing, and generate professional branding in seconds.
             </p>
             
@@ -906,7 +906,7 @@ export default function Landing() {
           <div className="text-center mb-16 space-y-4">
             <h2 className="text-[11px] font-bold text-brand uppercase tracking-[0.4em] font-mono">FAQ</h2>
             <h3 className="text-4xl md:text-5xl font-display font-black text-white mb-4 tracking-tight">Common <span className="text-brand">Questions.</span></h3>
-            <p className="text-zinc-400 text-lg font-medium">Everything you need to know about Gryndee.</p>
+            <p className="text-zinc-400 text-lg font-medium">Everything you need to know about Gryndaz.</p>
           </div>
           <div className="space-y-2">
             {(config.faq || []).map((item: any) => (

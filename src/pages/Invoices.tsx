@@ -194,13 +194,13 @@ const Invoices: React.FC = () => {
     
     let baseUrl = window.location.origin;
     if (baseUrl.includes('localhost') || baseUrl.includes('capacitor://')) {
-      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndee.com';
+      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndaz.com';
     }
     const invoiceUrl = `${baseUrl}/invoice/${invoice.id}`;
     
     const text = `*INVOICE: ${invoice.invoice_number}*\n\n` +
                  `*View Invoice Online:*\n${invoiceUrl}\n\n` +
-                 `*Business:* ${settings?.business_name || 'Gryndee User'}\n` +
+                 `*Business:* ${settings?.business_name || 'Gryndaz User'}\n` +
                  `*Date:* ${new Date(invoice.created_at).toLocaleDateString()}\n` +
                  `*Customer:* ${invoice.customer_name || invoice.customers?.name || invoice.customer_name_from_table || 'Walk-in Customer'}\n\n` +
                  `*Items:*\n${itemsText}\n\n` +
@@ -221,7 +221,7 @@ const Invoices: React.FC = () => {
   const handleCopyLink = (invoice: any) => {
     let baseUrl = window.location.origin;
     if (baseUrl.includes('localhost') || baseUrl.includes('capacitor://')) {
-      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndee.com';
+      baseUrl = import.meta.env.VITE_APP_URL || 'https://gryndaz.com';
     }
     const invoiceLink = `${baseUrl}/invoice/${invoice.id}`;
     navigator.clipboard.writeText(invoiceLink).then(() => {

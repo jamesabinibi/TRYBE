@@ -32,11 +32,11 @@ export default function ChatSupport() {
   useEffect(() => {
     // Initialize guest ID if not logged in
     if (!user) {
-      let storedGuestId = localStorage.getItem('gryndee_guest_id');
-      let storedGuestEmail = localStorage.getItem('gryndee_guest_email');
+      let storedGuestId = localStorage.getItem('gryndaz_guest_id') || localStorage.getItem('gryndee_guest_id');
+      let storedGuestEmail = localStorage.getItem('gryndaz_guest_email') || localStorage.getItem('gryndee_guest_email');
       if (!storedGuestId) {
         storedGuestId = 'guest_' + Math.random().toString(36).substring(2, 15);
-        localStorage.setItem('gryndee_guest_id', storedGuestId);
+        localStorage.setItem('gryndaz_guest_id', storedGuestId);
       }
       setGuestId(storedGuestId);
       if (storedGuestEmail) {
@@ -180,7 +180,7 @@ export default function ChatSupport() {
   const handleStartChat = (e: React.FormEvent) => {
     e.preventDefault();
     if (!guestEmail.trim()) return;
-    localStorage.setItem('gryndee_guest_email', guestEmail);
+    localStorage.setItem('gryndaz_guest_email', guestEmail);
     setHasStarted(true);
   };
 
@@ -210,6 +210,7 @@ export default function ChatSupport() {
     }
     setHasStarted(false);
     setMessages([]);
+    localStorage.removeItem('gryndaz_guest_email');
     localStorage.removeItem('gryndee_guest_email');
     setGuestEmail('');
   };
@@ -260,7 +261,7 @@ export default function ChatSupport() {
                   <ShieldCheck className="w-6 h-6" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold uppercase tracking-widest">Gryndee Support</p>
+                  <p className="text-sm font-bold uppercase tracking-widest">Gryndaz Support</p>
                   <div className="flex items-center gap-1.5">
                     <div className={cn("w-2 h-2 rounded-full", isConnected ? "bg-brand" : "bg-zinc-400")} />
                     <p className="text-[10px] font-bold opacity-80 uppercase tracking-widest">
